@@ -59,6 +59,7 @@
   <script src="client/colorpicker/colorpicker.lua" type="client" cache="false" />
   <script src="client/rp_status.lua" type="client" cache="false" />
   <script src="client/rp_menu.lua" type="client" cache="false" />
+  <file src="client/rp_menu.html" />
 
   <!-- Placeholder for backwards compatibility -->
   <script src="server/admin_ip2c.lua" />

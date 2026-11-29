@@ -1,128 +1,75 @@
 --[[
   RpAdmin — Dev By Royalputo
-  In-game quick menu (txAdmin style): dark overlay panel with MAIN / PLAYERS /
-  WEB tabs. Toggle with F5 or /rp. Staff-only (ACL groups checked server side).
+  In-game quick menu (txAdmin style) rendered through an HTML/CSS browser
+  overlay (client/rp_menu.html). F5 or /rp toggles. Staff-only (ACL groups
+  are checked server side). NoClip movement and player-id labels still render
+  through Lua so they work while the menu is closed.
 ]]
 
+local browser = nil
+local menuVisible = false
 local allow = false
-local visible = false
-local collapsed = false
-local activeTab = "main"
-local webUrl = ""
-local connectorOnline = false
-
 local noclip = false
 local playerIds = false
-local vehicleIndex = 1
-local selectedPlayer = nil
-local hitZones = {}
-
-local VEHICLES = {
-  { name = "Infernus", model = 411 },
-  { name = "Rhino", model = 432 },
-  { name = "Hydra", model = 520 },
-  { name = "Sultan", model = 560 },
-  { name = "Turismo", model = 515 },
-}
+local webUrl = ""
+local connectorOnline = false
+local screenW, screenH = guiGetScreenSize()
 
 -- ------------------------------------------------------------------
 -- helpers
 -- ------------------------------------------------------------------
 
-local function setVisible(state)
-  visible = state and allow
-  if visible then
-    showCursor(true)
-  else
-    showCursor(false)
-    collapsed = false
-    selectedPlayer = nil
+local function sendToBrowser(functionName, payload)
+  if browser then
+    executeBrowserFunction(browser, functionName, toJSON(payload or {}))
   end
 end
 
-local function toggleVisible()
-  setVisible(not visible)
-end
-
-local function setNoclip(state)
-  noclip = state
-  setElementFrozen(localPlayer, state)
-end
-
-local function teleportSpawn()
-  triggerServerEvent("rpMenu:teleport", localPlayer)
-end
-
-local function spawnVehicle()
-  triggerServerEvent("rpMenu:vehicle", localPlayer, tostring(VEHICLES[vehicleIndex].model))
-end
-
-local function toggleNoclip()
-  setNoclip(not noclip)
-end
-
-local function togglePlayerIds()
-  playerIds = not playerIds
-end
-
-local function openAnnounceDialog()
-  local sw, sh = guiGetScreenSize()
-  local win = guiCreateWindow((sw - 420) / 2, (sh - 200) / 2, 420, 200, "RpAdmin — Send Announcement", false)
-  guiWindowSetSizable(win, false)
-  local edit = guiCreateEdit(10, 34, 400, 34, "", false, win)
-  local btn = guiCreateButton(10, 80, 400, 36, "Send to all players", false, win)
-  local cancel = guiCreateButton(10, 124, 400, 28, "Cancel", false, win)
-  addEventHandler("onClientGUIClick", btn, function()
-    local text = guiGetText(edit)
-    if text and text ~= "" then
-      triggerServerEvent("rpMenu:announce", localPlayer, text)
+local function refreshPlayers()
+  local list = {}
+  for _, player in ipairs(getElementsByType("player")) do
+    if player ~= localPlayer then
+      list[#list + 1] = { name = getPlayerName(player) }
     end
-    destroyElement(win)
-  end, false)
-  addEventHandler("onClientGUIClick", cancel, function()
-    destroyElement(win)
-  end, false)
-  guiFocus(edit)
+  end
+  sendToBrowser("setPlayers", { players = list })
 end
 
--- status from the server: staff permission, web url, connector state
-local pendingToggle = false
+local function openMenu()
+  if menuVisible then return end
+  menuVisible = true
+  showCursor(true)
+  browser = createBrowser(screenW, screenH, true, true)
+  loadBrowserURL(browser, "http://mta/local/rp_menu.html")
+end
 
-local function requestToggle()
-  if not allow then
-    -- permission not known yet (e.g. logged in after the resource started):
-    -- ask the server, and open the menu if the answer says staff.
-    pendingToggle = true
-    triggerServerEvent("rpMenu:requestStatus", localPlayer)
+local function closeMenu()
+  menuVisible = false
+  showCursor(false)
+  if browser then
+    destroyElement(browser)
+    browser = nil
+  end
+end
+
+local function toggleMenu()
+  if menuVisible then
+    closeMenu()
     return
   end
-  setVisible(not visible)
+  if not allow then
+    -- permission not known yet (e.g. logged in after the resource started):
+    -- ask the server; the status reply opens the menu if staff.
+    triggerServerEvent("rpMenu:requestStatus", localPlayer)
+    setTimer(function()
+      if allow then openMenu() end
+    end, 250, 1)
+    return
+  end
+  openMenu()
 end
 
-addEvent("rpMenu:status", true)
-addEventHandler("rpMenu:status", root, function(staff, url, online)
-  allow = staff and true or false
-  webUrl = url or ""
-  connectorOnline = online and true or false
-  if not allow and visible then setVisible(false) end
-  if pendingToggle then
-    pendingToggle = false
-    if allow then
-      setVisible(not visible)
-    else
-      outputChatBox("RpAdmin menu is for staff only", 255, 120, 120)
-    end
-  end
-end)
-
-addEventHandler("onClientResourceStart", resourceRoot, function()
-  triggerServerEvent("rpMenu:requestStatus", localPlayer)
-end)
-
--- ------------------------------------------------------------------
--- noclip + player id rendering
--- ------------------------------------------------------------------
-
+-- noclip flight (menu must be closed so WASD reach the game)
 local function moveNoclip()
   if not isElement(localPlayer) then return end
   local px, py, pz = getElementPosition(localPlayer)
@@ -161,186 +108,101 @@ local function drawPlayerIds()
 end
 
 -- ------------------------------------------------------------------
--- menu drawing
+-- events from the page (mta.triggerEvent)
 -- ------------------------------------------------------------------
 
-local function inRect(px, py, x, y, w, h)
-  return px >= x and px <= x + w and py >= y and py <= y + h
-end
+addEvent("rpMenuClose", true)
+addEventHandler("rpMenuClose", root, closeMenu)
 
-local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arrows)
-  local px, py = getCursorPosition()
-  local hovered = px and py and inRect(px, py, x, y, w, h)
-  dxDrawRectangle(x, y, w, h, hovered and tocolor(30, 38, 56, 235) or tocolor(18, 22, 32, 220))
-  dxDrawRectangle(x, y + 3, 4, h - 6, tocolor(79, 124, 255, 200))
-  dxDrawRectangle(x + 14, y + (h - 14) / 2, 10, 14, tocolor(79, 124, 255, 230))
-  dxDrawText(icon, x + 14, y + (h - 14) / 2, x + 24, y + (h + 14) / 2, tocolor(255, 255, 255, 255), 1, "default-bold", "center", "center")
-  dxDrawText(label, x + 34, y, x + w - 120, y + h, tocolor(231, 235, 245, 255), 1.05, "default-bold", "left", "center")
-  if value then
-    dxDrawText(value, x + 34, y, x + w - (arrows and 74 or 34), y + h, valueColor or tocolor(139, 147, 167, 255), 1, "default", "right", "center")
+addEvent("rpMenuToggleNoclip", true)
+addEventHandler("rpMenuToggleNoclip", root, function()
+  noclip = not noclip
+  setElementFrozen(localPlayer, noclip)
+  sendToBrowser("setMenuState", { noclip = noclip })
+  closeMenu() -- noclip flies with WASD: give input back to the game
+end)
+
+addEvent("rpMenuToggleIds", true)
+addEventHandler("rpMenuToggleIds", root, function()
+  playerIds = not playerIds
+  sendToBrowser("setMenuState", { ids = playerIds })
+end)
+
+addEvent("rpMenuHeal", true)
+addEventHandler("rpMenuHeal", root, function()
+  triggerServerEvent("rpMenu:heal", localPlayer)
+end)
+
+addEvent("rpMenuTeleport", true)
+addEventHandler("rpMenuTeleport", root, function()
+  triggerServerEvent("rpMenu:teleport", localPlayer)
+end)
+
+addEvent("rpMenuRespawn", true)
+addEventHandler("rpMenuRespawn", root, function()
+  triggerServerEvent("rpMenu:respawnVehicles", localPlayer)
+end)
+
+addEvent("rpMenuVehicle", true)
+addEventHandler("rpMenuVehicle", root, function(json)
+  local data = fromJSON(json or "{}") or {}
+  if data.model then
+    triggerServerEvent("rpMenu:vehicle", localPlayer, tostring(data.model))
   end
-  if arrows then
-    dxDrawText("<", x + w - 66, y, x + w - 46, y + h, tocolor(122, 162, 255, 255), 1.1, "default-bold", "center", "center")
-    dxDrawText(">", x + w - 36, y, x + w - 16, y + h, tocolor(122, 162, 255, 255), 1.1, "default-bold", "center", "center")
-    hitZones[#hitZones + 1] = { x = x + w - 72, y = y, w = 28, h = h, act = "prev" }
-    hitZones[#hitZones + 1] = { x = x + w - 44, y = y, w = 28, h = h, act = "next" }
+end)
+
+addEvent("rpMenuAnnounce", true)
+addEventHandler("rpMenuAnnounce", root, function(json)
+  local data = fromJSON(json or "{}") or {}
+  if data.text then
+    triggerServerEvent("rpMenu:announce", localPlayer, data.text)
   end
-  if onClick then
-    hitZones[#hitZones + 1] = { x = x, y = y, w = w, h = h, act = "click", onClick = onClick }
+end)
+
+addEvent("rpMenuPlayerAction", true)
+addEventHandler("rpMenuPlayerAction", root, function(json)
+  local data = fromJSON(json or "{}") or {}
+  if data.action and data.name then
+    triggerServerEvent("rpMenu:playerAction", localPlayer, data.action, data.name)
   end
-end
-
-local function drawMenu()
-  hitZones = {}
-  local sw, sh = guiGetScreenSize()
-  local scale = math.max(0.8, math.min(1.4, sh / 900))
-  local w = math.floor(360 * scale)
-  local rowH = math.floor(40 * scale)
-  local headerH = math.floor(56 * scale)
-  local tabsH = math.floor(34 * scale)
-  local footH = math.floor(24 * scale)
-  local x = math.floor(24 * scale)
-  local y = math.floor(24 * scale)
-
-  local rows = 0
-  if not collapsed then
-    if activeTab == "main" then rows = 7 end
-    if activeTab == "players" then rows = math.min(8, math.max(3, math.floor((sh - y - headerH - tabsH - footH - 40 * scale) / rowH) - 1)) end
-    if activeTab == "web" then rows = 4 end
-  end
-  local h = headerH + tabsH + (collapsed and 0 or rows * rowH) + footH
-
-  -- panel + top accent
-  dxDrawRectangle(x, y, w, h, tocolor(10, 12, 18, 238))
-  dxDrawRectangle(x, y, w / 2, 3, tocolor(79, 124, 255, 255))
-  dxDrawRectangle(x + w / 2, y, w / 2, 3, tocolor(109, 91, 255, 255))
-
-  -- header
-  dxDrawText("RpAdmin", x + 16, y + 8, x + w - 120, y + 40, tocolor(231, 235, 245, 255), 1.35 * scale, "default-bold", "left", "center")
-  dxDrawText("in-game · royalputo", x + 16, y + 38, x + w - 120, y + 52, tocolor(139, 147, 167, 255), 1 * scale, "default", "left", "center")
-  dxDrawText("web panel", x + w - 110, y + 8, x + w - 16, y + 40, tocolor(122, 162, 255, 255), 1 * scale, "default-bold", "right", "center")
-  dxDrawRectangle(x + 12, y + 46, w - 24, 1, tocolor(45, 52, 70, 255))
-
-  -- tabs
-  local tabs = { { id = "main", label = "MAIN" }, { id = "players", label = "PLAYERS" }, { id = "web", label = "WEB" } }
-  local ty = y + headerH
-  local tw = w / #tabs
-  for i, t in ipairs(tabs) do
-    local tx = x + (i - 1) * tw
-    local active = activeTab == t.id
-    dxDrawText(t.label, tx, ty, tx + tw, ty + tabsH, active and tocolor(122, 162, 255, 255) or tocolor(139, 147, 167, 255), 1 * scale, "default-bold", "center", "center")
-    if active then
-      dxDrawRectangle(tx + tw * 0.2, ty + tabsH - 3, tw * 0.6, 2, tocolor(79, 124, 255, 255))
-    end
-    hitZones[#hitZones + 1] = { x = tx, y = ty, w = tw, h = tabsH, act = "tab", tab = t.id }
-  end
-  dxDrawRectangle(x, ty + tabsH, w, 1, tocolor(45, 52, 70, 255))
-
-  if collapsed then
-    dxDrawText(collapsed and "▲" or "▼", x, y + h - footH, x + w, y + h, tocolor(139, 147, 167, 255), 1, "default-bold", "center", "center")
-    hitZones[#hitZones + 1] = { x = x, y = y + h - footH, w = w, h = footH, act = "collapse" }
-    return
-  end
-
-  local rowX = x + 8
-  local rowW = w - 16
-  local ry = ty + tabsH + 4
-
-  if activeTab == "main" then
-    drawRow(rowX, ry, rowW, rowH, "+", "Player Mode", noclip and "NoClip" or "Standard", noclip and tocolor(110, 231, 160, 255) or nil, toggleNoclip)
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, ">", "Teleport", "Spawn", nil, teleportSpawn)
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "V", "Vehicle", VEHICLES[vehicleIndex].name, tocolor(122, 162, 255, 255), spawnVehicle, true)
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "+", "Heal", "Myself", nil, function() triggerServerEvent("rpMenu:heal", localPlayer) end)
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "@", "Send Announcement", nil, nil, openAnnounceDialog)
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "R", "Respawn Vehicles", nil, nil, function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end)
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "#", "Player IDs", playerIds and "On" or "Off", playerIds and tocolor(110, 231, 160, 255) or nil, togglePlayerIds)
-  elseif activeTab == "players" then
-    local listed = 0
-    for _, player in ipairs(getElementsByType("player")) do
-      if player ~= localPlayer and listed < rows - 1 then
-        local name = getPlayerName(player)
-        local selected = selectedPlayer == name
-        drawRow(rowX, ry, rowW, rowH, "o", name, selected and "close" or nil, selected and tocolor(122, 162, 255, 255) or nil, function()
-          selectedPlayer = selected and nil or name
-        end)
-        ry = ry + rowH
-        if selected then
-          local actions = {
-            { id = "kick", label = "KICK", color = tocolor(255, 154, 154, 255) },
-            { id = "ban", label = "BAN", color = tocolor(255, 154, 154, 255) },
-            { id = "mute", label = "MUTE", color = tocolor(251, 191, 92, 255) },
-            { id = "goto", label = "GOTO", color = tocolor(122, 162, 255, 255) },
-          }
-          local bw = math.floor((rowW - 24) / #actions)
-          for ai, a in ipairs(actions) do
-            local bx = rowX + 8 + (ai - 1) * (bw + 8)
-            dxDrawRectangle(bx, ry, bw, math.floor(rowH * 0.7), tocolor(23, 28, 42, 235))
-            dxDrawText(a.label, bx, ry, bx + bw, ry + math.floor(rowH * 0.7), a.color, 0.95, "default-bold", "center", "center")
-            hitZones[#hitZones + 1] = {
-              x = bx, y = ry, w = bw, h = math.floor(rowH * 0.7), act = "click",
-              onClick = function() triggerServerEvent("rpMenu:playerAction", localPlayer, a.id, name) end,
-            }
-          end
-          ry = ry + math.floor(rowH * 0.7) + 6
-          listed = listed + 1
-        end
-        listed = listed + 1
-      end
-    end
-    if listed == 0 then
-      dxDrawText("No other players online", rowX + 16, ry, rowX + rowW, ry + rowH, tocolor(139, 147, 167, 255), 1, "default", "left", "center")
-    end
-  elseif activeTab == "web" then
-    drawRow(rowX, ry, rowW, rowH, "W", "Panel", webUrl ~= "" and webUrl or "not configured", tocolor(122, 162, 255, 255))
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "o", "Connector", connectorOnline and "online" or "offline", connectorOnline and tocolor(110, 231, 160, 255) or tocolor(255, 154, 154, 255))
-    ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "@", "Announcement", nil, nil, openAnnounceDialog)
-    ry = ry + rowH
-    dxDrawText("Open the web panel on your phone or PC to manage players,\nresources, bans, staff and script errors.",
-      rowX + 14, ry, rowX + rowW - 8, ry + rowH * 2, tocolor(139, 147, 167, 255), 1, "default", "left", "top")
-  end
-
-  -- footer collapse arrow
-  local fy = y + h - footH
-  dxDrawRectangle(x, fy, w, 1, tocolor(45, 52, 70, 255))
-  dxDrawText(collapsed and "▲" or "▼", x, fy, x + w, y + h, tocolor(139, 147, 167, 255), 1, "default-bold", "center", "center")
-  hitZones[#hitZones + 1] = { x = x, y = fy, w = w, h = footH, act = "collapse" }
-end
+end)
 
 -- ------------------------------------------------------------------
--- input
+-- status + lifecycle
 -- ------------------------------------------------------------------
 
-local function handleClick(px, py)
-  for _, zone in ipairs(hitZones) do
-    if inRect(px, py, zone.x, zone.y, zone.w, zone.h) then
-      if zone.act == "tab" then
-        activeTab = zone.tab
-        selectedPlayer = nil
-      elseif zone.act == "collapse" then
-        collapsed = not collapsed
-      elseif zone.act == "prev" then
-        vehicleIndex = vehicleIndex <= 1 and #VEHICLES or vehicleIndex - 1
-      elseif zone.act == "next" then
-        vehicleIndex = vehicleIndex >= #VEHICLES and 1 or vehicleIndex + 1
-      elseif zone.act == "click" and zone.onClick then
-        zone.onClick()
-      end
-      return
-    end
-  end
-end
+addEvent("rpMenu:status", true)
+addEventHandler("rpMenu:status", root, function(staff, url, online)
+  allow = staff and true or false
+  webUrl = url or ""
+  connectorOnline = online and true or false
+  if not allow and menuVisible then closeMenu() end
+  sendToBrowser("setMenuState", { webUrl = webUrl, online = connectorOnline, noclip = noclip, ids = playerIds })
+end)
 
+addEventHandler("onClientResourceStart", resourceRoot, function()
+  triggerServerEvent("rpMenu:requestStatus", localPlayer)
+end)
+
+-- page finished loading: push the current state and hand input to the page
+addEventHandler("onClientBrowserDocumentReady", root, function(url)
+  if not browser or not menuVisible then return end
+  if not tostring(url):find("rp_menu", 1, true) then return end
+  sendToBrowser("setMenuState", {
+    visible = true,
+    noclip = noclip,
+    ids = playerIds,
+    webUrl = webUrl,
+    online = connectorOnline,
+  })
+  refreshPlayers()
+  focusBrowser(browser)
+end)
+
+-- draw the browser overlay + noclip/ids each frame
 addEventHandler("onClientRender", root, function()
-  if visible and allow then
-    drawMenu()
+  if menuVisible and browser then
+    dxDrawImage(0, 0, screenW, screenH, browser)
   end
   if noclip then
     moveNoclip()
@@ -350,10 +212,10 @@ addEventHandler("onClientRender", root, function()
   end
 end)
 
-addEventHandler("onClientClick", root, function(button, state, absoluteX, absoluteY)
-  if button ~= "left" or state ~= "down" or not visible or not allow then return end
-  handleClick(absoluteX, absoluteY)
-end)
+-- keep the players list fresh while the menu is open
+setTimer(function()
+  if menuVisible then refreshPlayers() end
+end, 3000, 0)
 
-bindKey("F5", "down", requestToggle)
-addCommandHandler("rp", requestToggle)
+bindKey("F5", "down", toggleMenu)
+addCommandHandler("rp", toggleMenu)

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+  html, body { width: 100%; height: 100%; background: transparent; overflow: hidden;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif; }
+  #panel {
+    position: absolute; left: 24px; top: 130px; width: 360px;
+    background: rgba(10, 12, 18, 0.94); border-radius: 8px; overflow: hidden;
+    box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(45, 52, 70, 0.8);
+  }
+  #panel.hidden { display: none; }
+  .accent { height: 3px; background: linear-gradient(90deg, #4f7cff, #6d5bff); }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 10px; }
+  .brand .logo { font-size: 19px; font-weight: 800; color: #e7ebf5; letter-spacing: 0.3px; }
+  .brand .sub { display: block; font-size: 11px; color: #8b93a7; margin-top: 1px; }
+  .webtag { font-size: 11.5px; font-weight: 700; color: #7aa2ff; }
+  .tabs { display: flex; border-bottom: 1px solid rgba(45, 52, 70, 0.9); }
+  .tab { flex: 1; text-align: center; padding: 8px 0 9px; font-size: 12px; font-weight: 700;
+    color: #8b93a7; cursor: pointer; position: relative; letter-spacing: 0.6px; }
+  .tab:hover { color: #cdd9ff; }
+  .tab.active { color: #7aa2ff; }
+  .tab.active::after { content: ""; position: absolute; left: 20%; right: 20%; bottom: -1px;
+    height: 2px; background: #4f7cff; }
+  #body { padding: 6px 8px 8px; }
+  .row { display: flex; align-items: center; height: 40px; padding: 0 12px 0 10px;
+    cursor: pointer; border-left: 3px solid rgba(79, 124, 255, 0.5); border-radius: 4px; margin-bottom: 2px; }
+  .row:hover, .row.selected { background: rgba(30, 38, 56, 0.92); }
+  .icon { width: 22px; height: 20px; background: rgba(79, 124, 255, 0.85); border-radius: 4px;
+    display: flex; align-items: center; justify-content: center; margin-right: 12px;
+    font-weight: bold; font-size: 12px; color: #fff; flex: 0 0 20px; }
+  .label { flex: 1; font-weight: 600; font-size: 13.5px; color: #e7ebf5; overflow: hidden;
+    text-overflow: ellipsis; white-space: nowrap; }
+  .value { color: #8b93a7; font-size: 12.5px; margin-right: 6px; white-space: nowrap; }
+  .value.on { color: #6ee7a0; }
+  .value.off { color: #ff9a9a; }
+  .value.blue { color: #7aa2ff; }
+  .arrows { display: flex; gap: 2px; }
+  .arrow { width: 26px; height: 26px; display: flex; align-items: center; justify-content: center;
+    color: #7aa2ff; font-weight: bold; border-radius: 4px; }
+  .arrow:hover { background: rgba(79, 124, 255, 0.2); }
+  .subactions { display: flex; gap: 8px; padding: 4px 10px 8px 30px; }
+  .subaction { flex: 1; text-align: center; padding: 7px 0; background: rgba(23, 28, 42, 0.95);
+    border-radius: 4px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+  .subaction:hover { background: rgba(40, 50, 74, 0.95); }
+  .subaction.kick, .subaction.ban { color: #ff9a9a; }
+  .subaction.mute { color: #fbbf5c; }
+  .subaction.goto { color: #7aa2ff; }
+  .muted-note { color: #8b93a7; font-size: 12px; padding: 10px 14px; }
+  .hint { color: #8b93a7; font-size: 11.5px; padding: 10px 14px 12px; line-height: 1.5; }
+  .footer { text-align: center; padding: 6px 0 7px; color: #8b93a7; cursor: pointer;
+    border-top: 1px solid rgba(45, 52, 70, 0.9); font-size: 12px; }
+  .footer:hover { color: #cdd9ff; }
+  /* announcement dialog */
+  #dialog-back { position: absolute; inset: 0; background: rgba(5, 7, 12, 0.6);
+    display: none; align-items: center; justify-content: center; }
+  #dialog-back.open { display: flex; }
+  #dialog { width: 420px; background: rgba(16, 20, 30, 0.98); border: 1px solid #2d3446;
+    border-radius: 8px; padding: 16px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
+  #dialog h3 { color: #e7ebf5; font-size: 15px; margin-bottom: 12px; }
+  #dialog input { width: 100%; padding: 10px 12px; background: rgba(10, 12, 18, 0.9);
+    border: 1px solid #2d3446; border-radius: 6px; color: #e7ebf5; font-size: 13.5px;
+    outline: none; margin-bottom: 12px; }
+  #dialog input:focus { border-color: #4f7cff; }
+  #dialog .btns { display: flex; gap: 10px; }
+  #dialog .btn { flex: 1; text-align: center; padding: 9px 0; border-radius: 6px;
+    font-size: 13px; font-weight: 700; cursor: pointer; }
+  #dialog .btn.primary { background: #4f7cff; color: #fff; }
+  #dialog .btn.primary:hover { background: #3f6cf0; }
+  #dialog .btn.ghost { background: rgba(30, 38, 56, 0.9); color: #8b93a7; }
+  #dialog .btn.ghost:hover { color: #e7ebf5; }
+  .kbd-note { position: absolute; left: 24px; top: 104px; color: rgba(139, 147, 167, 0.75);
+    font-size: 11px; }
+</style>
+</head>
+<body>
+  <div id="kbd-note">F5 close · ↑↓ select · Enter ok · ←→ change</div>
+  <div id="panel" class="hidden">
+    <div class="accent"></div>
+    <div class="header">
+      <div class="brand">
+        <span class="logo">RpAdmin</span>
+        <span class="sub">in-game · royalputo</span>
+      </div>
+      <div class="webtag">web panel</div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" data-tab="main">MAIN</div>
+      <div class="tab" data-tab="players">PLAYERS</div>
+      <div class="tab" data-tab="web">WEB</div>
+    </div>
+    <div id="body"></div>
+    <div class="footer" id="collapse">▼ collapse</div>
+  </div>
+  <div id="dialog-back">
+    <div id="dialog">
+      <h3>Send Announcement</h3>
+      <input id="announceText" placeholder="Message to all players..." maxlength="150" />
+      <div class="btns">
+        <div class="btn primary" id="announceSend">Send to all players</div>
+        <div class="btn ghost" id="announceCancel">Cancel</div>
+      </div>
+    </div>
+  </div>
+
+<script>
+const el = (id) => document.getElementById(id);
+const state = {
+  visible: false, collapsed: false, tab: "main", selected: 0,
+  selPlayer: null, vehicleIdx: 0,
+  noclip: false, ids: false, webUrl: "", online: false,
+  players: [],
+};
+const VEHICLES = ["Infernus", "Rhino", "Hydra", "Sultan", "Turismo"];
+
+function luaEvent(name, data) {
+  mta.triggerEvent(name, JSON.stringify(data || {}));
+}
+
+// ---------- main items ----------
+function mainItems() {
+  return [
+    { icon: "+", label: "Player Mode", value: state.noclip ? "NoClip" : "Standard",
+      cls: state.noclip ? "on" : "",
+      act: () => { luaEvent("rpMenuToggleNoclip"); close(); } },
+    { icon: ">", label: "Teleport", value: "Spawn", act: () => luaEvent("rpMenuTeleport") },
+    { icon: "V", label: "Vehicle", value: VEHICLES[state.vehicleIdx], cls: "blue",
+      arrows: true, act: () => luaEvent("rpMenuVehicle", { model: VEHICLES[state.vehicleIdx] }) },
+    { icon: "+", label: "Heal", value: "Myself", act: () => luaEvent("rpMenuHeal") },
+    { icon: "@", label: "Send Announcement", act: () => openDialog() },
+    { icon: "R", label: "Respawn Vehicles", act: () => luaEvent("rpMenuRespawn") },
+    { icon: "#", label: "Player IDs", value: state.ids ? "On" : "Off", cls: state.ids ? "on" : "",
+      act: () => luaEvent("rpMenuToggleIds") },
+  ];
+}
+
+function render() {
+  el("panel").classList.toggle("hidden", !state.visible);
+  el("collapse").textContent = state.collapsed ? "▲ expand" : "▼ collapse";
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === state.tab));
+  const body = el("body");
+  body.innerHTML = "";
+
+  if (state.tab === "main") {
+    const items = mainItems();
+    state.selected = Math.max(0, Math.min(state.selected, items.length - 1));
+    items.forEach((item, i) => {
+      const row = document.createElement("div");
+      row.className = "row" + (i === state.selected ? " selected" : "");
+      row.innerHTML =
+        `<div class="icon">${item.icon}</div><div class="label">${item.label}</div>` +
+        (item.value ? `<div class="value ${item.cls || ""}">${item.value}</div>` : "") +
+        (item.arrows ? `<div class="arrows"><div class="arrow" data-dir="-1">&lt;</div><div class="arrow" data-dir="1">&gt;</div></div>` : "");
+      row.addEventListener("click", (ev) => {
+        const arrow = ev.target.closest(".arrow");
+        if (arrow && item.arrows) {
+          state.vehicleIdx = (state.vehicleIdx + Number(arrow.dataset.dir) + VEHICLES.length) % VEHICLES.length;
+          render();
+          return;
+        }
+        item.act();
+      });
+      body.appendChild(row);
+    });
+  } else if (state.tab === "players") {
+    if (!state.players.length) {
+      body.innerHTML = '<div class="muted-note">No other players online</div>';
+      return;
+    }
+    state.selected = Math.max(0, Math.min(state.selected, state.players.length - 1));
+    state.players.forEach((p, i) => {
+      const selected = state.selPlayer === p.name;
+      const row = document.createElement("div");
+      row.className = "row" + (i === state.selected ? " selected" : "");
+      row.innerHTML = `<div class="icon">o</div><div class="label">${p.name}</div>` +
+        (selected ? '<div class="value blue">close</div>' : "");
+      row.addEventListener("click", () => {
+        state.selPlayer = selected ? null : p.name;
+        render();
+      });
+      body.appendChild(row);
+      if (selected) {
+        const box = document.createElement("div");
+        box.className = "subactions";
+        [["kick", "KICK"], ["ban", "BAN"], ["mute", "MUTE"], ["goto", "GOTO"]].forEach(([id, label]) => {
+          const b = document.createElement("div");
+          b.className = "subaction " + id;
+          b.textContent = label;
+          b.addEventListener("click", () => luaEvent("rpMenuPlayerAction", { action: id, name: p.name }));
+          box.appendChild(b);
+        });
+        body.appendChild(box);
+      }
+    });
+  } else if (state.tab === "web") {
+    const row = (icon, label, value, cls) => {
+      const d = document.createElement("div");
+      d.className = "row";
+      d.innerHTML = `<div class="icon">${icon}</div><div class="label">${label}</div>` +
+        (value ? `<div class="value ${cls || ""}">${value}</div>` : "");
+      body.appendChild(d);
+    };
+    row("W", "Panel", state.webUrl || "not configured", "blue");
+    row("o", "Connector", state.online ? "online" : "offline", state.online ? "on" : "off");
+    row("@", "Announcement", null);
+    body.lastChild.addEventListener("click", () => openDialog());
+    const note = document.createElement("div");
+    note.className = "hint";
+    note.textContent = "Open the web panel on your phone or PC to manage players, resources, bans, staff and script errors.";
+    body.appendChild(note);
+  }
+}
+
+// ---------- dialog ----------
+function openDialog() {
+  el("dialog-back").classList.add("open");
+  setTimeout(() => el("announceText").focus(), 50);
+}
+function closeDialog() { el("dialog-back").classList.remove("open"); }
+el("announceCancel").addEventListener("click", closeDialog);
+el("announceSend").addEventListener("click", () => {
+  const text = el("announceText").value.trim();
+  if (text) luaEvent("rpMenuAnnounce", { text });
+  el("announceText").value = "";
+  closeDialog();
+});
+
+// ---------- tabs / footer ----------
+document.querySelectorAll(".tab").forEach((t) => {
+  t.addEventListener("click", () => { state.tab = t.dataset.tab; state.selected = 0; render(); });
+});
+el("collapse").addEventListener("click", () => { state.collapsed = !state.collapsed; render(); });
+
+// ---------- keyboard ----------
+document.addEventListener("keydown", (ev) => {
+  if (!state.visible) return;
+  const key = ev.key;
+  if (key === "F5" || key === "Escape") {
+    ev.preventDefault();
+    luaEvent("rpMenuClose");
+    return;
+  }
+  if (el("dialog-back").classList.contains("open")) {
+    if (key === "Enter") el("announceSend").click();
+    return;
+  }
+  const rows = document.querySelectorAll("#body .row");
+  if (key === "ArrowDown") { ev.preventDefault(); state.selected = Math.min(state.selected + 1, rows.length - 1); render(); }
+  else if (key === "ArrowUp") { ev.preventDefault(); state.selected = Math.max(state.selected - 1, 0); render(); }
+  else if (key === "Enter") { ev.preventDefault(); if (rows[state.selected]) rows[state.selected].click(); }
+  else if (key === "ArrowLeft") {
+    ev.preventDefault();
+    if (state.tab === "main" && state.selected === 2) { state.vehicleIdx = (state.vehicleIdx + VEHICLES.length - 1) % VEHICLES.length; render(); }
+    else { state.tab = state.tab === "players" ? "main" : "web" === state.tab ? "players" : "web"; state.selected = 0; render(); }
+  } else if (key === "ArrowRight") {
+    ev.preventDefault();
+    if (state.tab === "main" && state.selected === 2) { state.vehicleIdx = (state.vehicleIdx + 1) % VEHICLES.length; render(); }
+    else { state.tab = state.tab === "main" ? "players" : state.tab === "players" ? "web" : "main"; state.selected = 0; render(); }
+  }
+});
+
+// ---------- lua bridge ----------
+function setMenuState(json) {
+  try {
+    const s = typeof json === "string" ? JSON.parse(json) : json;
+    ["visible", "collapsed", "noclip", "ids", "webUrl", "online", "players"].forEach((k) => {
+      if (s[k] !== undefined) state[k] = s[k];
+    });
+    render();
+  } catch (e) { /* ignore */ }
+}
+function setPlayers(json) {
+  try {
+    const s = typeof json === "string" ? JSON.parse(json) : json;
+    state.players = s.players || [];
+    render();
+  } catch (e) { /* ignore */ }
+}
+</script>
+</body>
+</html>
