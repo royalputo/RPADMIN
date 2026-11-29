@@ -214,7 +214,10 @@ export async function tab(ctx) {
         lastFrameId = 0;
         waitTicks = 0;
         frameTimes = [];
-        title.textContent = nextName;
+        // Show the settings the agent actually applied — if it runs an older
+        // connector that ignores them, the badge stays empty.
+        const applied = result.settings || null;
+        title.innerHTML = `${esc(nextName)}${applied ? ` <span class="badge admin">${esc(String(applied.width))}\u00d7${esc(String(applied.height))} q${esc(String(applied.quality))} @ ${esc(String(applied.fps))}fps</span>` : ""}`;
         stopBtn.disabled = false;
         status.textContent = "starting";
         placeholder.textContent = "Starting camera...";
