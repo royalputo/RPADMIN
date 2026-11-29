@@ -253,6 +253,8 @@ end)
 -- menu drawing
 -- ------------------------------------------------------------------
 
+local drawDetail -- forward declaration: drawMenu renders the dialog on top
+
 local function inRect(px, py, x, y, w, h)
   return px >= x and px <= x + w and py >= y and py <= y + h
 end
@@ -473,7 +475,7 @@ local function drawButton(x, y, w, h, label, color, onClick)
   hitZones[#hitZones + 1] = { x = x, y = y, w = w, h = h, act = "click", onClick = onClick }
 end
 
-local function drawDetail(scale)
+function drawDetail(scale)
   if not detailFor then return end
   local sw, sh = guiGetScreenSize()
   dxDrawRectangle(0, 0, sw, sh, tocolor(5, 7, 12, 170))
