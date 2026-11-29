@@ -10,12 +10,12 @@ const TOGGLES = [
   { key: "warnNotify", label: "Notify players on warn", hint: "Send an in-game message when a warning is issued." },
 ];
 
-// Absolute default server-log path per OS (fileOpen is resource-rooted, so
-// relative paths can never reach the real log — see docs/install.md).
-function logFileFor(os) {
-  if (os === "windows") return "C:/MTA/server/mods/deathmatch/logs/server.log";
-  if (os === "linux") return "/home/mta/server/mods/deathmatch/logs/server.log";
-  return "";
+// The OS is stored so staff know which platform the server runs on; script
+// errors are captured automatically via onDebugMessage (no log path needed).
+function osLabel(os) {
+  if (os === "windows") return "Windows";
+  if (os === "linux") return "Linux";
+  return "Not set";
 }
 
 function configSnippet(server) {
@@ -28,9 +28,6 @@ function configSnippet(server) {
   pollInterval = 3000,
   snapshotInterval = 20000,
   eventFlushInterval = 5000,
-  -- Absolute path to this server's log (adjust if your install path differs)
-  logFile = "${logFileFor(server.os)}",
-  logTailInterval = 5000,
   logChat = true,
   showStatusLabel = true,
   debug = false,
@@ -120,21 +117,14 @@ export async function tab(ctx) {
               <option value="windows" ${server.os === "windows" ? "selected" : ""}>Windows</option>
               <option value="linux" ${server.os === "linux" ? "selected" : ""}>Linux</option>
               <option value="" ${!server.os ? "selected" : ""}>Not sure</option>
-            </select><span class="hint">Prefills the logFile path in the snippet (Owner).</span></label>
+            </select><span class="hint">Shows the server platform in the panel (Owner).</span></label>
           </div>
           <button class="btn primary" type="submit" ${canSettings ? "" : "disabled"}>Save settings</button>
           ${!canSettings ? '<span class="role-note" style="margin-left:10px">Requires Admin or Owner.</span>' : ""}
         </form>
         <hr class="divider" />
-        <div class="field-label">Server log path (logFile in the snippet)</div>
-        ${server.os
-          ? `<div class="key-reveal">${esc(logFileFor(server.os))}</div>
-             <p class="role-note" style="margin-top:8px">Preset for ${esc(server.os)} — adjust the path in <span class="mono">shared/config.lua</span> if your install directory differs.</p>`
-          : `<div class="notice-list">
-               <div class="member-row"><span class="badge admin">Windows</span><span class="mono grow">C:/MTA/server/mods/deathmatch/logs/server.log</span></div>
-               <div class="member-row"><span class="badge info">Linux</span><span class="mono grow">/home/mta/server/mods/deathmatch/logs/server.log</span></div>
-             </div>
-             <p class="role-note" style="margin-top:8px">Pick the operating system above and re-copy the snippet — it comes prefilled.</p>`}
+        <div class="field-label">Platform</div>
+        <p class="role-note" style="margin:0">Running on <strong>${esc(osLabel(server.os))}</strong> — script errors, warnings and resource failures are captured automatically by the connector (no log path needed).</p>
       </div>
 
       <div class="card mt-16">

@@ -102,7 +102,7 @@ needed anywhere.
   validation, agent column guard, owner-only RPCs.
 - `rp_admin` connector: key-based auth, single-flight poll with `setTimer`
   (no nested `fetchRemote`), corrected IP+serial ban signature, snapshots,
-  buffered activity, optional server-log tail, `/panel` command, staff status
+  buffered activity, `/panel` command, staff status
   label.
 - `RpAdmin` ACL group/rights added to `acl.xml` (additive).
 - Owner-only staff management with an in-app invite inbox (mail icon);
@@ -112,7 +112,7 @@ needed anywhere.
   `webadmin`) plus per-resource start/stop/restart.
 - Script health: failed resources highlighted with one-click restart; MTA
   script errors/warnings are captured from `onDebugMessage` into Activity, and
-  optional `logFile` tailing adds server log lines.
+  resource failures are attributed via the error message.
 - **Body Cam** tab: Admin+ watches a player at ~1 frame / 1.5s
   (`takePlayerScreenShot`); frames are short-lived in Supabase.
 - **ACL** tab: **full ACL manager** — every ACL group, ACL and right from the

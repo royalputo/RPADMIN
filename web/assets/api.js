@@ -130,14 +130,6 @@ function keyHint(key) {
   return `rsk_\u2026 ${key.slice(-4)}`;
 }
 
-// Absolute default server-log path per OS. fileOpen is resource-rooted, so
-// relative paths can never reach the real log — see docs/install.md.
-function logFileFor(os) {
-  if (os === "windows") return "C:/MTA/server/mods/deathmatch/logs/server.log";
-  if (os === "linux") return "/home/mta/server/mods/deathmatch/logs/server.log";
-  return "";
-}
-
 function buildSnippet(server, key) {
   return `RP_ADMIN = {
   url = "${CONFIG.PANEL_URL}",
@@ -148,9 +140,6 @@ function buildSnippet(server, key) {
   pollInterval = 3000,
   snapshotInterval = 20000,
   eventFlushInterval = 5000,
-  -- Absolute path to this server's log (adjust if your install path differs)
-  logFile = "${logFileFor(server.os)}",
-  logTailInterval = 5000,
   logChat = true,
   showStatusLabel = true,
   debug = false,

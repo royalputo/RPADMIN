@@ -188,27 +188,16 @@ RP_ADMIN = {
   pollInterval = 3000,
   snapshotInterval = 20000,
   eventFlushInterval = 5000,
-  logFile = "",
-  logTailInterval = 5000,
   logChat = true,
   showStatusLabel = true,
   debug = false,
 }
 ```
 
-`logFile` is optional but recommended — set it to the **absolute** path of the
-server log so server-level problems ("Loading of resource 'X' failed", start
-failures, ...) are captured. It must be absolute: MTA's `fileOpen` resolves
-relative paths against the resource's own folder, so a relative path can never
-find the real log.
-
-- Windows: `D:/MTA/server/mods/deathmatch/logs/server.log`
-- Linux: `/home/mta/server/mods/deathmatch/logs/server.log`
-
-On startup the tail backfills the last 128 KB, so recent problems show up in
-**Script Errors** immediately. Script errors/warnings themselves are captured
-automatically through `onDebugMessage` — `logFile` adds the extra server-level
-lines. Leave it empty to disable the tail.
+Script errors, warnings and resource failures are captured automatically
+through MTA's `onDebugMessage` event — no log path is needed. MTA sandboxes
+`fileOpen` to the resource's own folder, so the server log file itself cannot
+be read by scripts.
 
 > `serverUuid` is the database id (not the `/1` panel id). Without it the
 > connector logs "not configured" and stays offline. There is no agent email
@@ -310,7 +299,7 @@ The panel shows **online** within ~10 seconds.
 - [ ] **Console** button in the topbar opens the quick console on any tab.
 - [ ] A failed resource is highlighted in **Resources** and **Script health**,
       with a one-click restart.
-- [ ] With `logFile` set, new ERROR/WARNING lines appear in Activity.
+- [ ] Script errors from any resource appear in Script Errors and Activity.
 
 ---
 

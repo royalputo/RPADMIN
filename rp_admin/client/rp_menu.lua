@@ -86,12 +86,33 @@ local function openAnnounceDialog()
 end
 
 -- status from the server: staff permission, web url, connector state
+local pendingToggle = false
+
+local function requestToggle()
+  if not allow then
+    -- permission not known yet (e.g. logged in after the resource started):
+    -- ask the server, and open the menu if the answer says staff.
+    pendingToggle = true
+    triggerServerEvent("rpMenu:requestStatus", localPlayer)
+    return
+  end
+  setVisible(not visible)
+end
+
 addEvent("rpMenu:status", true)
 addEventHandler("rpMenu:status", root, function(staff, url, online)
   allow = staff and true or false
   webUrl = url or ""
   connectorOnline = online and true or false
   if not allow and visible then setVisible(false) end
+  if pendingToggle then
+    pendingToggle = false
+    if allow then
+      setVisible(not visible)
+    else
+      outputChatBox("RpAdmin menu is for staff only", 255, 120, 120)
+    end
+  end
 end)
 
 addEventHandler("onClientResourceStart", resourceRoot, function()
@@ -334,5 +355,5 @@ addEventHandler("onClientClick", root, function(button, state, absoluteX, absolu
   handleClick(absoluteX, absoluteY)
 end)
 
-bindKey("F5", "down", toggleVisible)
-addCommandHandler("rp", toggleVisible)
+bindKey("F5", "down", requestToggle)
+addCommandHandler("rp", requestToggle)

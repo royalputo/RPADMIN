@@ -22,10 +22,8 @@ local function isMenuStaff(player)
 end
 
 -- web panel / connector status + staff check for the client menu
-addEvent("rpMenu:requestStatus", true)
-addEventHandler("rpMenu:requestStatus", root, function()
-  local player = client
-  if not player then return end
+local function sendStatus(player)
+  if not isElement(player) then return end
   local online = false
   if type(rpAdminGetStatus) == "function" then
     online = rpAdminGetStatus()
@@ -34,6 +32,20 @@ addEventHandler("rpMenu:requestStatus", root, function()
     isMenuStaff(player),
     tostring(RP_ADMIN and RP_ADMIN.url or ""),
     online and true or false)
+end
+
+addEvent("rpMenu:requestStatus", true)
+addEventHandler("rpMenu:requestStatus", root, function()
+  if client then sendStatus(client) end
+end)
+
+-- Players log in AFTER the resource started: re-check the moment they do,
+-- otherwise the menu stays locked out until the next resource restart.
+addEventHandler("onPlayerLogin", root, function()
+  local player = source
+  setTimer(function()
+    if isElement(player) then sendStatus(player) end
+  end, 1500, 1)
 end)
 
 -- broadcast announcement

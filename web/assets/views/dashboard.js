@@ -165,8 +165,8 @@ export async function view(ctx) {
                  <label class="field"><span>Operating system</span><select id="newServerOs">
                    <option value="windows">Windows</option>
                    <option value="linux">Linux</option>
-                   <option value="">Not sure (skip logFile)</option>
-                 </select><span class="hint">Picks the right logFile path for the connector snippet.</span></label>
+                   <option value="">Not sure</option>
+                 </select><span class="hint">Shown in the panel as the server platform.</span></label>
                  <div id="createError" class="form-error"></div>`,
           actions: [
             { label: "Cancel", tone: "ghost" },

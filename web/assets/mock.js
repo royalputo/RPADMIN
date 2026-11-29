@@ -237,12 +237,6 @@ const serverKey = (shortId) => `rsk_${String(shortId).padStart(2, "0")}${Math.ra
 const delay = (value, ms) => new Promise((resolve) => setTimeout(() => resolve(value), ms == null ? 140 : ms));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-function logFileFor(os) {
-  if (os === "windows") return "C:/MTA/server/mods/deathmatch/logs/server.log";
-  if (os === "linux") return "/home/mta/server/mods/deathmatch/logs/server.log";
-  return "";
-}
-
 function mockAclSkeleton() {
   return {
     active: "RpAdmin",
@@ -700,7 +694,7 @@ export const mockApi = {
     commandsByServer[shortId] = [];
     membersByServer[shortId] = [{ userId: USER.id, name: USER.displayName, email: USER.email, role: "owner", mtaAccount: null, online: false }];
     const key = serverKey(shortId);
-    return delay({ ok: true, server: clone(server), key, snippet: mockSnippet(shortId, key, server.id, os) });
+    return delay({ ok: true, server: clone(server), key, snippet: mockSnippet(shortId, key, server.id) });
   },
 
   async rotateKey(shortId) {
@@ -817,7 +811,7 @@ export const mockApi = {
   },
 };
 
-export function mockSnippet(shortId, key, serverUuid, os) {
+export function mockSnippet(shortId, key, serverUuid) {
   return `RP_ADMIN = {
   url = "https://rpadmin.mtarg.xyz",
   serverKey = "${key}",
@@ -827,9 +821,6 @@ export function mockSnippet(shortId, key, serverUuid, os) {
   pollInterval = 3000,
   snapshotInterval = 20000,
   eventFlushInterval = 5000,
-  -- Absolute path to this server's log (adjust if your install path differs)
-  logFile = "${logFileFor(os)}",
-  logTailInterval = 5000,
   logChat = true,
   showStatusLabel = true,
   debug = false,
