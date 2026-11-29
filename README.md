@@ -53,7 +53,8 @@ needed anywhere.
    `supabase/migrations/0008_refresh_commands.sql`, then
    `supabase/migrations/0009_full_acl.sql`, then
    `supabase/migrations/0010_admin_perms.sql`, then
-   `supabase/migrations/0011_server_os.sql`.
+   `supabase/migrations/0011_server_os.sql`, then
+   `supabase/migrations/0012_log_retention.sql`.
 
 2. **Local preview** (UI only, demo data):
 

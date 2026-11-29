@@ -811,6 +811,24 @@ local function pollWatchdog()
 end
 
 -- ---------------------------------------------------------------
+-- Retention: purge body cam frames (2 minutes) and old logs (7 days)
+-- ---------------------------------------------------------------
+
+function rpAdminPurgeOldLogs()
+  if not STATE.enabled then return end
+  call({
+    method = "POST",
+    path = "/rpc/purge_old_logs",
+    body = { p_server = CFG.serverUuid },
+    onDone = function(httpStatus)
+      if httpStatus < 200 or httpStatus >= 300 then
+        dbg("purge_old_logs failed (HTTP " .. tostring(httpStatus) .. ")")
+      end
+    end,
+  })
+end
+
+-- ---------------------------------------------------------------
 -- Body Cam (low-FPS screenshots)
 -- ---------------------------------------------------------------
 
@@ -847,10 +865,11 @@ function rpAdminBodycamStart(player)
       rpAdminBodycamStop()
       return
     end
-    -- One capture in flight at a time: an MTA screenshot takes ~100-300ms, so
-    -- a 250ms tick with this guard yields ~3-4 FPS of continuous frames.
+    -- One capture in flight at a time: an MTA screenshot travels server ->
+    -- client -> server (the player's upload speed dominates), so the round
+    -- trip decides the fps. Smaller frames keep the client upload quick.
     if BODYCAM.busy then return end
-    local ok = takePlayerScreenShot(BODYCAM.player, 320, 180, "rpadmin_bodycam", 30, 20000, 400)
+    local ok = takePlayerScreenShot(BODYCAM.player, 256, 144, "rpadmin_bodycam", 25, 20000, 400)
     if ok then
       BODYCAM.busy = true
     else
@@ -950,4 +969,6 @@ addEventHandler("onResourceStart", resourceRoot, function(started)
   setTimer(flushEvents, tonumber(CFG.eventFlushInterval) or 5000, 0)
   setTimer(tailLog, 1000, 1)
   setTimer(tailLog, tonumber(CFG.logTailInterval) or 5000, 0)
+  setTimer(rpAdminPurgeOldLogs, 15000, 1)
+  setTimer(rpAdminPurgeOldLogs, 60000, 0)
 end)
