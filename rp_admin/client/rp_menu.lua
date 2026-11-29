@@ -207,15 +207,17 @@ local function drawMenu()
   local tabsH = math.floor(34 * scale)
   local footH = math.floor(24 * scale)
   local x = math.floor(24 * scale)
-  local y = math.floor(24 * scale)
 
   local rows = 0
   if not collapsed then
     if activeTab == "main" then rows = 7 end
-    if activeTab == "players" then rows = math.min(8, math.max(3, math.floor((sh - y - headerH - tabsH - footH - 40 * scale) / rowH) - 1)) end
+    if activeTab == "players" then rows = math.min(8, math.max(3, math.floor((sh - headerH - tabsH - footH - 100 * scale) / rowH) - 1)) end
     if activeTab == "web" then rows = 4 end
   end
   local h = headerH + tabsH + (collapsed and 0 or rows * rowH) + footH
+  -- Anchored bottom-left so the panel sits below the chat area.
+  -- Move the panel by changing this line (smaller y = higher up).
+  local y = math.floor(sh - h - 24 * scale)
 
   -- panel + top accent
   dxDrawRectangle(x, y, w, h, tocolor(10, 12, 18, 238))
