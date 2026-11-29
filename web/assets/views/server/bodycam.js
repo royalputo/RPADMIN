@@ -57,16 +57,16 @@ export async function tab(ctx) {
           <div class="row" style="margin-bottom:12px; flex-wrap:wrap; align-items:flex-end">
             <label class="field" style="margin:0"><span>Quality</span>
               <select id="camQuality" ${allow ? "" : "disabled"}>
-                <option value="256x144:25">144p — fastest fps</option>
-                <option value="480x270:40" selected>360p</option>
-                <option value="640x360:50">480p</option>
-                <option value="1280x720:60">720p — heaviest</option>
+                <option value="256x144:30">144p — fastest fps</option>
+                <option value="480x270:55">360p</option>
+                <option value="640x360:65">480p</option>
+                <option value="1280x720:85" selected>720p — full quality</option>
               </select>
             </label>
             <label class="field" style="margin:0"><span>FPS</span>
               <select id="camFps" ${allow ? "" : "disabled"}>
-                <option value="5" selected>5 fps</option>
-                <option value="10">10 fps</option>
+                <option value="5">5 fps</option>
+                <option value="10" selected>10 fps</option>
               </select>
             </label>
             <span class="role-note" style="max-width:240px">Higher quality/fps uses more bandwidth and lowers the real fps — that is limited by the watched player\u2019s connection.</span>
