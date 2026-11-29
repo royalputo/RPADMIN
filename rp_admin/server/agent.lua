@@ -651,6 +651,21 @@ local function flushEvents()
 end
 
 -- ---------------------------------------------------------------
+-- Poll watchdog: recovers if a callback throws and polling stops
+-- ---------------------------------------------------------------
+
+local function pollWatchdog()
+  if not STATE.enabled then return end
+  if getRealTime().timestamp - (STATE.lastProgressAt or 0) <= 30 then return end
+  STATE.diag.watchdog = (STATE.diag.watchdog or 0) + 1
+  STATE.diag.lastError = "poll watchdog restart"
+  log("poll watchdog: restarting command polling")
+  STATE.active = false
+  STATE.lastProgressAt = getRealTime().timestamp
+  schedulePoll(0)
+end
+
+-- ---------------------------------------------------------------
 -- Retention: purge body cam frames (2 minutes) and old logs (7 days)
 -- ---------------------------------------------------------------
 

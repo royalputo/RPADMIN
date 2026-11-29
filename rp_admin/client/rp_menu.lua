@@ -35,12 +35,29 @@ local function refreshPlayers()
   sendToBrowser("setPlayers", { players = list })
 end
 
+local pageReady = false
+
 local function openMenu()
   if menuVisible then return end
   menuVisible = true
   showCursor(true)
-  browser = createBrowser(screenW, screenH, true, true)
+  local b = createBrowser(screenW, screenH, true, true)
+  if not b then
+    menuVisible = false
+    showCursor(false)
+    outputChatBox("RpAdmin: browser UI could not start on this client", 255, 120, 120)
+    return
+  end
+  browser = b
+  pageReady = false
   loadBrowserURL(browser, "http://mta/local/rp_menu.html")
+  -- Diagnose a page that never finishes loading instead of showing nothing.
+  setTimer(function()
+    if browser and not pageReady then
+      closeMenu()
+      outputChatBox("RpAdmin: menu page failed to load — press F5 to retry", 255, 120, 120)
+    end
+  end, 3000, 1)
 end
 
 local function closeMenu()
@@ -52,6 +69,8 @@ local function closeMenu()
   end
 end
 
+local pendingOpen = false
+
 local function toggleMenu()
   if menuVisible then
     closeMenu()
@@ -60,10 +79,8 @@ local function toggleMenu()
   if not allow then
     -- permission not known yet (e.g. logged in after the resource started):
     -- ask the server; the status reply opens the menu if staff.
+    pendingOpen = true
     triggerServerEvent("rpMenu:requestStatus", localPlayer)
-    setTimer(function()
-      if allow then openMenu() end
-    end, 250, 1)
     return
   end
   openMenu()
@@ -178,6 +195,14 @@ addEventHandler("rpMenu:status", root, function(staff, url, online)
   connectorOnline = online and true or false
   if not allow and menuVisible then closeMenu() end
   sendToBrowser("setMenuState", { webUrl = webUrl, online = connectorOnline, noclip = noclip, ids = playerIds })
+  if pendingOpen then
+    pendingOpen = false
+    if allow then
+      openMenu()
+    else
+      outputChatBox("RpAdmin menu is for staff only", 255, 120, 120)
+    end
+  end
 end)
 
 addEventHandler("onClientResourceStart", resourceRoot, function()
