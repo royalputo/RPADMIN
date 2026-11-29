@@ -343,7 +343,6 @@ local function drawMenu()
   -- keyboard navigation: clickable rows register here in draw order; the
   -- selected one is highlighted and Enter activates it.
   keyItems = {}
-  if keyIndex > #keyItems + 1 then keyIndex = 0 end
   local function addKeyItem(onClick, arrows, arrowsFn)
     local isSel = keyIndex == #keyItems + 1
     keyItems[#keyItems + 1] = { onClick = onClick, arrows = arrows or false, arrowsFn = arrowsFn }
@@ -457,6 +456,9 @@ local function drawMenu()
   dxDrawRectangle(x, fy, w, 1, tocolor(45, 52, 70, 255))
   dxDrawText(collapsed and "▲" or "▼", x, fy, x + w, y + h, tocolor(139, 147, 167, 255), 1, "default-bold", "center", "center")
   hitZones[#hitZones + 1] = { x = x, y = fy, w = w, h = footH, act = "collapse" }
+
+  -- keep the keyboard selection within the registered rows
+  if keyIndex > #keyItems then keyIndex = #keyItems end
 
   drawDetail(scale)
 end
