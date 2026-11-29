@@ -243,9 +243,9 @@ local function drawMenu()
     if activeTab == "web" then rows = 4 end
   end
   local h = headerH + tabsH + (collapsed and 0 or rows * rowH) + footH
-  -- Anchored bottom-left so the panel sits below the chat area.
-  -- Move the panel by changing this line (smaller y = higher up).
-  local y = math.floor(sh - h - 24 * scale)
+  -- Anchored bottom-left, raised above the chat area.
+  -- Move the panel by changing this line (bigger number = higher up).
+  local y = math.floor(sh - h - 190 * scale)
 
   -- panel + top accent
   dxDrawRectangle(x, y, w, h, tocolor(10, 12, 18, 238))
