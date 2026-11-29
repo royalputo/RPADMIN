@@ -13,6 +13,9 @@ local connectorOnline = false
 
 local noclip = false
 local playerIds = false
+local searchText = ""
+local scrollOffset = 0
+local selIndex = 0
 local vehicleIndex = 1
 local selectedPlayer = nil
 local hitZones = {}
@@ -69,6 +72,9 @@ local function setVisible(state)
     showCursor(false)
     collapsed = false
     selectedPlayer = nil
+    searchText = ""
+    scrollOffset = 0
+    selIndex = 0
     keyIndex = 0
     keyItems = {}
   end
@@ -194,6 +200,21 @@ local function drawPlayerIds()
   end
 end
 
+-- players list filtered by the search box
+local function filteredPlayers()
+  local list = {}
+  local q = searchText:lower()
+  for _, player in ipairs(getElementsByType("player")) do
+    if player ~= localPlayer then
+      local name = getPlayerName(player)
+      if q == "" or name:lower():find(q, 1, true) then
+        list[#list + 1] = { name = name, id = getElementID(player), ping = getPlayerPing(player) }
+      end
+    end
+  end
+  return list
+end
+
 -- ------------------------------------------------------------------
 -- menu drawing
 -- ------------------------------------------------------------------
@@ -239,7 +260,7 @@ local function drawMenu()
   local rows = 0
   if not collapsed then
     if activeTab == "main" then rows = 9 end
-    if activeTab == "players" then rows = math.min(8, math.max(3, math.floor((sh - headerH - tabsH - footH - 100 * scale) / rowH) - 1)) end
+    if activeTab == "players" then rows = 0 end
     if activeTab == "web" then rows = 4 end
   end
   local h = headerH + tabsH + (collapsed and 0 or rows * rowH) + footH
@@ -314,18 +335,64 @@ local function drawMenu()
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, "W", "Weather", WEATHERS[weatherIndex].name, tocolor(122, 162, 255, 255), applyServerWeather, true, addKeyItem(applyServerWeather, true, setWeatherArrows))
   elseif activeTab == "players" then
-    local listed = 0
-    for _, player in ipairs(getElementsByType("player")) do
-      if player ~= localPlayer and listed < rows - 1 then
-        local name = getPlayerName(player)
-        local selected = selectedPlayer == name
-        drawRow(rowX, ry, rowW, rowH, "o", name, selected and "close" or nil, selected and tocolor(122, 162, 255, 255) or nil, function()
-          selectedPlayer = selected and nil or name
-        end, false, addKeyItem(function()
-          selectedPlayer = selected and nil or name
-        end))
-        ry = ry + rowH
-        if selected then
+    -- txAdmin style: dimmed full-screen overlay with the player list
+    dxDrawRectangle(0, 0, sw, sh, tocolor(5, 7, 12, 200))
+    local px = math.floor(40 * scale)
+    local pw = sw - px * 2
+    local py = y + headerH + tabsH + 12
+    local ph = sh - py - math.floor(60 * scale)
+    dxDrawRectangle(px, py, pw, ph, tocolor(13, 16, 24, 238))
+    dxDrawRectangle(px, py, pw, 2, tocolor(79, 124, 255, 255))
+
+    local list = filteredPlayers()
+    local total = #list
+
+    dxDrawText("Online Players", px + 28, py + 16, px + pw, py + 60, tocolor(110, 231, 160, 255), 1.7 * scale, "default-bold", "left", "top")
+    dxDrawText(total .. " players online", px + 30, py + 62, px + pw, py + 86, tocolor(139, 147, 167, 255), 1 * scale, "default", "left", "top")
+
+    -- search box
+    dxDrawRectangle(px + pw - 340, py + 24, 312, 34, tocolor(10, 12, 18, 220))
+    dxDrawText("Search: " .. searchText .. "_", px + pw - 330, py + 24, px + pw - 40, py + 58,
+      searchText == "" and tocolor(139, 147, 167, 255) or tocolor(231, 235, 245, 255), 1, "default", "left", "center")
+    dxDrawText("type to search · wheel scroll · enter select", px + pw - 340, py + 64, px + pw - 28, py + 86,
+      tocolor(98, 107, 128, 255), 0.95, "default", "right", "top")
+
+    -- cards
+    local cardH = math.floor(56 * scale)
+    local cardW = pw - 56
+    local cx = px + 28
+    local cy0 = py + 100
+    local visRows = math.max(1, math.floor((ph - (cy0 - py) - 16) / (cardH + 8)))
+    local maxScroll = math.max(0, total - visRows)
+    scrollOffset = math.max(0, math.min(scrollOffset, maxScroll))
+    selIndex = math.max(0, math.min(selIndex, math.max(0, total - 1)))
+    if selIndex >= scrollOffset + visRows then scrollOffset = selIndex - visRows + 1 end
+    if selIndex < scrollOffset then scrollOffset = selIndex end
+
+    if total == 0 then
+      dxDrawText(searchText ~= "" and "No players match your search" or "No other players online",
+        cx, cy0 + 10, cx + cardW, cy0 + 10 + cardH, tocolor(139, 147, 167, 255), 1.1, "default-bold", "left", "center")
+    else
+      local cy = cy0
+      local drawn = 0
+      for i = scrollOffset + 1, total do
+        local p = list[i]
+        local isSel = (selIndex + 1) == i
+        if cy + cardH > py + ph - 8 and drawn >= visRows then break end
+        -- card
+        dxDrawRectangle(cx, cy, cardW, cardH, tocolor(17, 21, 31, 235))
+        local bc = isSel and tocolor(110, 231, 160, 255) or tocolor(35, 90, 70, 255)
+        dxDrawRectangle(cx, cy, 2, cardH, bc)
+        dxDrawRectangle(cx, cy + cardH - 2, math.floor(cardW * 0.55), 2, bc)
+        dxDrawRectangle(cx + 14, cy + (cardH - 24) / 2, 24, 24, tocolor(35, 90, 70, 235))
+        dxDrawText(tostring(p.id or "?"), cx + 14, cy + (cardH - 24) / 2, cx + 38, cy + (cardH + 24) / 2,
+          tocolor(110, 231, 160, 255), 0.95, "default-bold", "center", "center")
+        dxDrawText(p.name, cx + 50, cy, cx + cardW - 190, cy + cardH, tocolor(231, 235, 245, 255), 1.15, "default-bold", "left", "center")
+        dxDrawText(p.ping .. " ms", cx + cardW - 170, cy, cx + cardW - 20, cy + cardH, tocolor(139, 147, 167, 255), 1, "default", "right", "center")
+        hitZones[#hitZones + 1] = { x = cx, y = cy, w = cardW, h = cardH, act = "click",
+          onClick = function() selPlayer = isSel and nil or p.name; selIndex = i - 1 end }
+        -- quick actions under the selected card
+        if isSel then
           local actions = {
             { id = "kick", label = "KICK", color = tocolor(255, 154, 154, 255) },
             { id = "ban", label = "BAN", color = tocolor(255, 154, 154, 255) },
@@ -336,30 +403,35 @@ local function drawMenu()
             { id = "slap", label = "SLAP", color = tocolor(251, 191, 92, 255) },
             { id = "goto", label = "GOTO", color = tocolor(122, 162, 255, 255) },
           }
-          local bw = math.floor((rowW - 24) / 4)
-          local bh = math.floor(rowH * 0.65)
+          local bw = math.floor((cardW - 48) / 4)
+          local bh = math.floor(30 * scale)
           for ai, a in ipairs(actions) do
             local col = (ai - 1) % 4
             local rowOff = math.floor((ai - 1) / 4)
-            local bx = rowX + 8 + col * (bw + 8)
-            local by = ry + rowOff * (bh + 4)
+            local bx = cx + 14 + col * (bw + 8)
+            local by = cy + cardH + 6 + rowOff * (bh + 4)
             dxDrawRectangle(bx, by, bw, bh, tocolor(23, 28, 42, 235))
             dxDrawText(a.label, bx, by, bx + bw, by + bh, a.color, 0.95, "default-bold", "center", "center")
-            hitZones[#hitZones + 1] = {
-              x = bx, y = by, w = bw, h = bh, act = "click",
-              onClick = function() triggerServerEvent("rpMenu:playerAction", localPlayer, a.id, name) end,
-            }
+            hitZones[#hitZones + 1] = { x = bx, y = by, w = bw, h = bh, act = "click",
+              onClick = function() triggerServerEvent("rpMenu:playerAction", localPlayer, a.id, name) end }
           end
-          ry = ry + 2 * (bh + 4)
-          listed = listed + 1
         end
-        listed = listed + 1
+        drawn = drawn + 1
+        cy = cy + cardH + 8
+        if isSel then cy = cy + 2 * (math.floor(30 * scale) + 4) end
+        if cy + cardH > py + ph - 8 then break end
+      end
+
+      -- scrollbar
+      if total > visRows then
+        local trackH = ph - 16
+        local thumbH = math.max(30, math.floor(trackH * visRows / total))
+        local thumbY = py + 8 + math.floor((trackH - thumbH) * (scrollOffset / math.max(1, maxScroll)))
+        dxDrawRectangle(px + pw - 10, py + 8, 4, trackH, tocolor(30, 38, 56, 200))
+        dxDrawRectangle(px + pw - 10, thumbY, 4, thumbH, tocolor(110, 231, 160, 200))
       end
     end
-    if listed == 0 then
-      dxDrawText("No other players online", rowX + 16, ry, rowX + rowW, ry + rowH, tocolor(139, 147, 167, 255), 1, "default", "left", "center")
-    end
-  elseif activeTab == "web" then
+  elseif activeTab == "web" then  elseif activeTab == "web" then
     drawRow(rowX, ry, rowW, rowH, "W", "Panel", webUrl ~= "" and webUrl or "not configured", tocolor(122, 162, 255, 255))
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, "o", "Connector", connectorOnline and "online" or "offline", connectorOnline and tocolor(110, 231, 160, 255) or tocolor(255, 154, 154, 255))
@@ -414,12 +486,29 @@ local function switchTab(dir)
   current = ((current - 1 + dir) % #TAB_ORDER) + 1
   activeTab = TAB_ORDER[current]
   selectedPlayer = nil
+  searchText = ""
+  scrollOffset = 0
+  selIndex = 0
   keyIndex = 0
   keyItems = {}
 end
 
 local function menuKey(key)
   if not visible or not allow or collapsed then return end
+  if activeTab == "players" then
+    local list = filteredPlayers()
+    local total = #list
+    if total == 0 then return end
+    if key == "arrow_u" then
+      selIndex = math.max(0, selIndex - 1)
+    elseif key == "arrow_d" then
+      selIndex = math.min(total - 1, selIndex + 1)
+    elseif key == "enter" then
+      local p = list[selIndex + 1]
+      if p then selPlayer = (selPlayer == p.name) and nil or p.name end
+    end
+    return
+  end
   local n = #keyItems
   if n == 0 then return end
   keyIndex = math.max(0, math.min(n, keyIndex))
@@ -451,7 +540,38 @@ bindKey("arrow_l", "down", function() menuKey("arrow_l") end)
 bindKey("arrow_r", "down", function() menuKey("arrow_r") end)
 bindKey("enter", "down", function() menuKey("enter") end)
 bindKey("backspace", "down", function()
+  if visible and allow and activeTab == "players" then
+    if searchText ~= "" then
+      searchText = searchText:sub(1, -2)
+      selIndex = 0
+      scrollOffset = 0
+    else
+      setVisible(false)
+    end
+    return
+  end
   if visible and allow then setVisible(false) end
+end)
+
+-- typed characters feed the players search box
+addEventHandler("onClientCharacter", root, function(ch)
+  if visible and allow and activeTab == "players" and ch and string.byte(ch) and string.byte(ch) >= 32 then
+    searchText = searchText .. ch
+    selIndex = 0
+    scrollOffset = 0
+  end
+end)
+
+-- mouse wheel scrolls the players overlay
+bindKey("mouse_wheel_up", "down", function()
+  if visible and allow and activeTab == "players" then
+    scrollOffset = math.max(0, scrollOffset - 2)
+  end
+end)
+bindKey("mouse_wheel_down", "down", function()
+  if visible and allow and activeTab == "players" then
+    scrollOffset = scrollOffset + 2
+  end
 end)
 
 addEventHandler("onClientRender", root, function()
