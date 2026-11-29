@@ -97,6 +97,7 @@ export async function tab(ctx) {
         stopPolling();
         serial = null;
         playerName = null;
+        waitTicks = 0;
         frame.classList.add("hidden");
         frame.removeAttribute("src");
         placeholder.classList.remove("hidden");
@@ -107,19 +108,31 @@ export async function tab(ctx) {
         meta.textContent = "";
       };
 
+      let waitTicks = 0;
+
       const poll = async () => {
         if (!serial) return;
         try {
           const row = await ctx.data.getFrame(ctx.shortId, serial);
           if (row && row.frame) {
+            waitTicks = 0;
             frame.src = `data:image/jpeg;base64,${row.frame}`;
             frame.classList.remove("hidden");
             placeholder.classList.add("hidden");
             status.textContent = "live";
             meta.textContent = `${playerName} \u00b7 frame ${new Date(row.created_at).toLocaleTimeString()}`;
           } else {
+            waitTicks += 1;
             status.textContent = "waiting";
             meta.textContent = `${playerName} \u00b7 waiting for frames`;
+            if (waitTicks >= 5) {
+              // No frame for ~5s: tell the user why that usually happens.
+              placeholder.textContent =
+                "No frames yet. The player\u2019s game is most likely minimized \u2014 " +
+                "MTA cannot capture a minimized window. Frames appear as soon " +
+                "as they bring the game back up.";
+              placeholder.classList.remove("hidden");
+            }
           }
         } catch (err) {
           status.textContent = "error";
