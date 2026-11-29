@@ -29,6 +29,34 @@ local VEHICLES = {
   { name = "Turismo", model = 515 },
 }
 
+local timeHour = 12
+local WEATHERS = {
+  { name = "Clear", id = 0 },
+  { name = "Sunny", id = 1 },
+  { name = "Cloudy", id = 3 },
+  { name = "Rain", id = 8 },
+  { name = "Fog", id = 9 },
+}
+local weatherIndex = 1
+
+local function setTimeArrows(dir)
+  timeHour = ((timeHour + dir) % 24 + 24) % 24
+  triggerServerEvent("rpMenu:serverAction", localPlayer, "time", tostring(timeHour))
+end
+
+local function setWeatherArrows(dir)
+  weatherIndex = ((weatherIndex - 1 + dir) % #WEATHERS + #WEATHERS) % #WEATHERS + 1
+  triggerServerEvent("rpMenu:serverAction", localPlayer, "weather", tostring(WEATHERS[weatherIndex].id))
+end
+
+local function applyServerTime()
+  triggerServerEvent("rpMenu:serverAction", localPlayer, "time", tostring(timeHour))
+end
+
+local function applyServerWeather()
+  triggerServerEvent("rpMenu:serverAction", localPlayer, "weather", tostring(WEATHERS[weatherIndex].id))
+end
+
 -- ------------------------------------------------------------------
 -- helpers
 -- ------------------------------------------------------------------
@@ -174,7 +202,7 @@ local function inRect(px, py, x, y, w, h)
   return px >= x and px <= x + w and py >= y and py <= y + h
 end
 
-local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arrows, isSelected)
+local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arrows, isSelected, arrowsFn)
   local px, py = getCursorPosition()
   local hovered = px and py and inRect(px, py, x, y, w, h)
   local bg = isSelected and tocolor(35, 45, 72, 245) or (hovered and tocolor(30, 38, 56, 235) or tocolor(18, 22, 32, 220))
@@ -189,8 +217,8 @@ local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arro
   if arrows then
     dxDrawText("<", x + w - 66, y, x + w - 46, y + h, tocolor(122, 162, 255, 255), 1.1, "default-bold", "center", "center")
     dxDrawText(">", x + w - 36, y, x + w - 16, y + h, tocolor(122, 162, 255, 255), 1.1, "default-bold", "center", "center")
-    hitZones[#hitZones + 1] = { x = x + w - 72, y = y, w = 28, h = h, act = "prev" }
-    hitZones[#hitZones + 1] = { x = x + w - 44, y = y, w = 28, h = h, act = "next" }
+    hitZones[#hitZones + 1] = { x = x + w - 72, y = y, w = 28, h = h, act = "prev", arrowsFn = arrowsFn }
+    hitZones[#hitZones + 1] = { x = x + w - 44, y = y, w = 28, h = h, act = "next", arrowsFn = arrowsFn }
   end
   if onClick then
     hitZones[#hitZones + 1] = { x = x, y = y, w = w, h = h, act = "click", onClick = onClick }
@@ -210,7 +238,7 @@ local function drawMenu()
 
   local rows = 0
   if not collapsed then
-    if activeTab == "main" then rows = 7 end
+    if activeTab == "main" then rows = 9 end
     if activeTab == "players" then rows = math.min(8, math.max(3, math.floor((sh - headerH - tabsH - footH - 100 * scale) / rowH) - 1)) end
     if activeTab == "web" then rows = 4 end
   end
@@ -259,9 +287,9 @@ local function drawMenu()
   -- selected one is highlighted and Enter activates it.
   keyItems = {}
   if keyIndex > #keyItems + 1 then keyIndex = 0 end
-  local function addKeyItem(onClick, arrows)
+  local function addKeyItem(onClick, arrows, arrowsFn)
     local isSel = keyIndex == #keyItems + 1
-    keyItems[#keyItems + 1] = { onClick = onClick, arrows = arrows or false }
+    keyItems[#keyItems + 1] = { onClick = onClick, arrows = arrows or false, arrowsFn = arrowsFn }
     return isSel
   end
 
@@ -270,7 +298,9 @@ local function drawMenu()
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, ">", "Teleport", "Spawn", nil, teleportSpawn, false, addKeyItem(teleportSpawn))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "V", "Vehicle", VEHICLES[vehicleIndex].name, tocolor(122, 162, 255, 255), spawnVehicle, true, addKeyItem(spawnVehicle, true))
+    drawRow(rowX, ry, rowW, rowH, "V", "Vehicle", VEHICLES[vehicleIndex].name, tocolor(122, 162, 255, 255), spawnVehicle, true, addKeyItem(spawnVehicle, true, function(dir)
+      vehicleIndex = ((vehicleIndex - 1 + dir) % #VEHICLES + #VEHICLES) % #VEHICLES + 1
+    end))
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, "+", "Heal", "Myself", nil, function() triggerServerEvent("rpMenu:heal", localPlayer) end, false, addKeyItem(function() triggerServerEvent("rpMenu:heal", localPlayer) end))
     ry = ry + rowH
@@ -279,6 +309,10 @@ local function drawMenu()
     drawRow(rowX, ry, rowW, rowH, "R", "Respawn Vehicles", nil, nil, function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end, false, addKeyItem(function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end))
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, "#", "Player IDs", playerIds and "On" or "Off", playerIds and tocolor(110, 231, 160, 255) or nil, togglePlayerIds, false, addKeyItem(togglePlayerIds))
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "T", "Server Time", string.format("%02d:00", timeHour), tocolor(122, 162, 255, 255), applyServerTime, true, addKeyItem(applyServerTime, true, setTimeArrows))
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "W", "Weather", WEATHERS[weatherIndex].name, tocolor(122, 162, 255, 255), applyServerWeather, true, addKeyItem(applyServerWeather, true, setWeatherArrows))
   elseif activeTab == "players" then
     local listed = 0
     for _, player in ipairs(getElementsByType("player")) do
@@ -296,19 +330,27 @@ local function drawMenu()
             { id = "kick", label = "KICK", color = tocolor(255, 154, 154, 255) },
             { id = "ban", label = "BAN", color = tocolor(255, 154, 154, 255) },
             { id = "mute", label = "MUTE", color = tocolor(251, 191, 92, 255) },
+            { id = "freeze", label = "FRZ", color = tocolor(251, 191, 92, 255) },
+            { id = "heal", label = "HEAL", color = tocolor(110, 231, 160, 255) },
+            { id = "bring", label = "BRING", color = tocolor(122, 162, 255, 255) },
+            { id = "slap", label = "SLAP", color = tocolor(251, 191, 92, 255) },
             { id = "goto", label = "GOTO", color = tocolor(122, 162, 255, 255) },
           }
-          local bw = math.floor((rowW - 24) / #actions)
+          local bw = math.floor((rowW - 24) / 4)
+          local bh = math.floor(rowH * 0.65)
           for ai, a in ipairs(actions) do
-            local bx = rowX + 8 + (ai - 1) * (bw + 8)
-            dxDrawRectangle(bx, ry, bw, math.floor(rowH * 0.7), tocolor(23, 28, 42, 235))
-            dxDrawText(a.label, bx, ry, bx + bw, ry + math.floor(rowH * 0.7), a.color, 0.95, "default-bold", "center", "center")
+            local col = (ai - 1) % 4
+            local rowOff = math.floor((ai - 1) / 4)
+            local bx = rowX + 8 + col * (bw + 8)
+            local by = ry + rowOff * (bh + 4)
+            dxDrawRectangle(bx, by, bw, bh, tocolor(23, 28, 42, 235))
+            dxDrawText(a.label, bx, by, bx + bw, by + bh, a.color, 0.95, "default-bold", "center", "center")
             hitZones[#hitZones + 1] = {
-              x = bx, y = ry, w = bw, h = math.floor(rowH * 0.7), act = "click",
+              x = bx, y = by, w = bw, h = bh, act = "click",
               onClick = function() triggerServerEvent("rpMenu:playerAction", localPlayer, a.id, name) end,
             }
           end
-          ry = ry + math.floor(rowH * 0.7) + 6
+          ry = ry + 2 * (bh + 4)
           listed = listed + 1
         end
         listed = listed + 1
@@ -351,10 +393,10 @@ local function handleClick(px, py)
         collapsed = not collapsed
         keyIndex = 0
         keyItems = {}
-      elseif zone.act == "prev" then
-        vehicleIndex = vehicleIndex <= 1 and #VEHICLES or vehicleIndex - 1
-      elseif zone.act == "next" then
-        vehicleIndex = vehicleIndex >= #VEHICLES and 1 or vehicleIndex + 1
+      elseif zone.act == "prev" and zone.arrowsFn then
+        zone.arrowsFn(-1)
+      elseif zone.act == "next" and zone.arrowsFn then
+        zone.arrowsFn(1)
       elseif zone.act == "click" and zone.onClick then
         zone.onClick()
       end
@@ -389,14 +431,14 @@ local function menuKey(key)
   elseif key == "enter" then
     if item and item.onClick then item.onClick() end
   elseif key == "arrow_l" then
-    if item and item.arrows then
-      vehicleIndex = vehicleIndex <= 1 and #VEHICLES or vehicleIndex - 1
+    if item and item.arrows and item.arrowsFn then
+      item.arrowsFn(-1)
     else
       switchTab(-1)
     end
   elseif key == "arrow_r" then
-    if item and item.arrows then
-      vehicleIndex = vehicleIndex >= #VEHICLES and 1 or vehicleIndex + 1
+    if item and item.arrows and item.arrowsFn then
+      item.arrowsFn(1)
     else
       switchTab(1)
     end

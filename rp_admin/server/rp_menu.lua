@@ -109,7 +109,8 @@ addEventHandler("rpMenu:respawnVehicles", root, function()
   outputServerLog("[RpAdmin] Vehicles respawned by " .. getPlayerName(player))
 end)
 
--- player moderation: kick / ban / mute / freeze / goto (ACL-gated inside MTA)
+-- player moderation: kick / ban / mute / freeze / heal / bring / slap / goto
+-- (ACL-gated inside MTA)
 addEvent("rpMenu:playerAction", true)
 addEventHandler("rpMenu:playerAction", root, function(action, targetName)
   local player = client
@@ -124,15 +125,38 @@ addEventHandler("rpMenu:playerAction", root, function(action, targetName)
     banPlayer(target, true, false, true, player, "Banned from RpAdmin menu", 0)
     outputServerLog("[RpAdmin] " .. getPlayerName(player) .. " banned " .. getPlayerName(target))
   elseif action == "mute" then
-    setPlayerMuted(target, true)
+    setPlayerMuted(target, not isPlayerMuted(target))
   elseif action == "unmute" then
     setPlayerMuted(target, false)
   elseif action == "freeze" then
-    setElementFrozen(target, true)
+    setElementFrozen(target, not isElementFrozen(target))
   elseif action == "unfreeze" then
     setElementFrozen(target, false)
+  elseif action == "heal" then
+    setElementHealth(target, 100)
+    setPedArmor(target, 100)
+  elseif action == "bring" then
+    local x, y, z = getElementPosition(player)
+    setElementPosition(target, x + 1, y, z)
+  elseif action == "slap" then
+    local hp = getElementHealth(target)
+    setElementHealth(target, math.max(1, hp - 25))
+    local vx, vy, vz = getElementVelocity(target)
+    setElementVelocity(target, vx, vy, vz + 0.4)
   elseif action == "goto" then
     local x, y, z = getElementPosition(target)
     setElementPosition(player, x + 1, y, z)
+  end
+end)
+
+-- server systems from the quick menu: time + weather
+addEvent("rpMenu:serverAction", true)
+addEventHandler("rpMenu:serverAction", root, function(action, value)
+  local player = client
+  if not isMenuStaff(player) then return end
+  if action == "time" then
+    setTime(tonumber(value) or 12, 0)
+  elseif action == "weather" then
+    setWeather(tonumber(value) or 0)
   end
 end)
