@@ -16,6 +16,10 @@ local playerIds = false
 local vehicleIndex = 1
 local selectedPlayer = nil
 local hitZones = {}
+local keyIndex = 0
+local keyItems = {}
+
+local TAB_ORDER = { "main", "players", "web" }
 
 local VEHICLES = {
   { name = "Infernus", model = 411 },
@@ -37,6 +41,8 @@ local function setVisible(state)
     showCursor(false)
     collapsed = false
     selectedPlayer = nil
+    keyIndex = 0
+    keyItems = {}
   end
 end
 
@@ -168,11 +174,12 @@ local function inRect(px, py, x, y, w, h)
   return px >= x and px <= x + w and py >= y and py <= y + h
 end
 
-local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arrows)
+local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arrows, isSelected)
   local px, py = getCursorPosition()
   local hovered = px and py and inRect(px, py, x, y, w, h)
-  dxDrawRectangle(x, y, w, h, hovered and tocolor(30, 38, 56, 235) or tocolor(18, 22, 32, 220))
-  dxDrawRectangle(x, y + 3, 4, h - 6, tocolor(79, 124, 255, 200))
+  local bg = isSelected and tocolor(35, 45, 72, 245) or (hovered and tocolor(30, 38, 56, 235) or tocolor(18, 22, 32, 220))
+  dxDrawRectangle(x, y, w, h, bg)
+  dxDrawRectangle(x, y + 3, 4, h - 6, isSelected and tocolor(122, 162, 255, 255) or tocolor(79, 124, 255, 200))
   dxDrawRectangle(x + 14, y + (h - 14) / 2, 10, 14, tocolor(79, 124, 255, 230))
   dxDrawText(icon, x + 14, y + (h - 14) / 2, x + 24, y + (h + 14) / 2, tocolor(255, 255, 255, 255), 1, "default-bold", "center", "center")
   dxDrawText(label, x + 34, y, x + w - 120, y + h, tocolor(231, 235, 245, 255), 1.05, "default-bold", "left", "center")
@@ -246,20 +253,30 @@ local function drawMenu()
   local rowW = w - 16
   local ry = ty + tabsH + 4
 
+  -- keyboard navigation: clickable rows register here in draw order; the
+  -- selected one is highlighted and Enter activates it.
+  keyItems = {}
+  if keyIndex > #keyItems + 1 then keyIndex = 0 end
+  local function addKeyItem(onClick, arrows)
+    local isSel = keyIndex == #keyItems + 1
+    keyItems[#keyItems + 1] = { onClick = onClick, arrows = arrows or false }
+    return isSel
+  end
+
   if activeTab == "main" then
-    drawRow(rowX, ry, rowW, rowH, "+", "Player Mode", noclip and "NoClip" or "Standard", noclip and tocolor(110, 231, 160, 255) or nil, toggleNoclip)
+    drawRow(rowX, ry, rowW, rowH, "+", "Player Mode", noclip and "NoClip" or "Standard", noclip and tocolor(110, 231, 160, 255) or nil, toggleNoclip, false, addKeyItem(toggleNoclip))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, ">", "Teleport", "Spawn", nil, teleportSpawn)
+    drawRow(rowX, ry, rowW, rowH, ">", "Teleport", "Spawn", nil, teleportSpawn, false, addKeyItem(teleportSpawn))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "V", "Vehicle", VEHICLES[vehicleIndex].name, tocolor(122, 162, 255, 255), spawnVehicle, true)
+    drawRow(rowX, ry, rowW, rowH, "V", "Vehicle", VEHICLES[vehicleIndex].name, tocolor(122, 162, 255, 255), spawnVehicle, true, addKeyItem(spawnVehicle, true))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "+", "Heal", "Myself", nil, function() triggerServerEvent("rpMenu:heal", localPlayer) end)
+    drawRow(rowX, ry, rowW, rowH, "+", "Heal", "Myself", nil, function() triggerServerEvent("rpMenu:heal", localPlayer) end, false, addKeyItem(function() triggerServerEvent("rpMenu:heal", localPlayer) end))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "@", "Send Announcement", nil, nil, openAnnounceDialog)
+    drawRow(rowX, ry, rowW, rowH, "@", "Send Announcement", nil, nil, openAnnounceDialog, false, addKeyItem(openAnnounceDialog))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "R", "Respawn Vehicles", nil, nil, function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end)
+    drawRow(rowX, ry, rowW, rowH, "R", "Respawn Vehicles", nil, nil, function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end, false, addKeyItem(function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "#", "Player IDs", playerIds and "On" or "Off", playerIds and tocolor(110, 231, 160, 255) or nil, togglePlayerIds)
+    drawRow(rowX, ry, rowW, rowH, "#", "Player IDs", playerIds and "On" or "Off", playerIds and tocolor(110, 231, 160, 255) or nil, togglePlayerIds, false, addKeyItem(togglePlayerIds))
   elseif activeTab == "players" then
     local listed = 0
     for _, player in ipairs(getElementsByType("player")) do
@@ -268,7 +285,9 @@ local function drawMenu()
         local selected = selectedPlayer == name
         drawRow(rowX, ry, rowW, rowH, "o", name, selected and "close" or nil, selected and tocolor(122, 162, 255, 255) or nil, function()
           selectedPlayer = selected and nil or name
-        end)
+        end, false, addKeyItem(function()
+          selectedPlayer = selected and nil or name
+        end))
         ry = ry + rowH
         if selected then
           local actions = {
@@ -301,7 +320,7 @@ local function drawMenu()
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, "o", "Connector", connectorOnline and "online" or "offline", connectorOnline and tocolor(110, 231, 160, 255) or tocolor(255, 154, 154, 255))
     ry = ry + rowH
-    drawRow(rowX, ry, rowW, rowH, "@", "Announcement", nil, nil, openAnnounceDialog)
+    drawRow(rowX, ry, rowW, rowH, "@", "Announcement", nil, nil, openAnnounceDialog, false, addKeyItem(openAnnounceDialog))
     ry = ry + rowH
     dxDrawText("Open the web panel on your phone or PC to manage players,\nresources, bans, staff and script errors.",
       rowX + 14, ry, rowX + rowW - 8, ry + rowH * 2, tocolor(139, 147, 167, 255), 1, "default", "left", "top")
@@ -324,8 +343,12 @@ local function handleClick(px, py)
       if zone.act == "tab" then
         activeTab = zone.tab
         selectedPlayer = nil
+        keyIndex = 0
+        keyItems = {}
       elseif zone.act == "collapse" then
         collapsed = not collapsed
+        keyIndex = 0
+        keyItems = {}
       elseif zone.act == "prev" then
         vehicleIndex = vehicleIndex <= 1 and #VEHICLES or vehicleIndex - 1
       elseif zone.act == "next" then
@@ -337,6 +360,55 @@ local function handleClick(px, py)
     end
   end
 end
+
+-- keyboard navigation: arrows + enter, backspace closes
+local function switchTab(dir)
+  local current = 1
+  for i, t in ipairs(TAB_ORDER) do
+    if activeTab == t then current = i end
+  end
+  current = ((current - 1 + dir) % #TAB_ORDER) + 1
+  activeTab = TAB_ORDER[current]
+  selectedPlayer = nil
+  keyIndex = 0
+  keyItems = {}
+end
+
+local function menuKey(key)
+  if not visible or not allow or collapsed then return end
+  local n = #keyItems
+  if n == 0 then return end
+  keyIndex = math.max(0, math.min(n, keyIndex))
+  local item = keyItems[keyIndex]
+  if key == "arrow_u" then
+    keyIndex = keyIndex <= 1 and n or keyIndex - 1
+  elseif key == "arrow_d" then
+    keyIndex = keyIndex >= n and 1 or keyIndex + 1
+  elseif key == "enter" then
+    if item and item.onClick then item.onClick() end
+  elseif key == "arrow_l" then
+    if item and item.arrows then
+      vehicleIndex = vehicleIndex <= 1 and #VEHICLES or vehicleIndex - 1
+    else
+      switchTab(-1)
+    end
+  elseif key == "arrow_r" then
+    if item and item.arrows then
+      vehicleIndex = vehicleIndex >= #VEHICLES and 1 or vehicleIndex + 1
+    else
+      switchTab(1)
+    end
+  end
+end
+
+bindKey("arrow_u", "down", function() menuKey("arrow_u") end)
+bindKey("arrow_d", "down", function() menuKey("arrow_d") end)
+bindKey("arrow_l", "down", function() menuKey("arrow_l") end)
+bindKey("arrow_r", "down", function() menuKey("arrow_r") end)
+bindKey("enter", "down", function() menuKey("enter") end)
+bindKey("backspace", "down", function()
+  if visible and allow then setVisible(false) end
+end)
 
 addEventHandler("onClientRender", root, function()
   if visible and allow then
