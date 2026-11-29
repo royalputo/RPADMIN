@@ -54,6 +54,23 @@ export async function tab(ctx) {
             <h3 class="card-title" id="camTitle">No feed</h3>
             <span class="pill" id="camStatus">idle</span>
           </div>
+          <div class="row" style="margin-bottom:12px; flex-wrap:wrap; align-items:flex-end">
+            <label class="field" style="margin:0"><span>Quality</span>
+              <select id="camQuality" ${allow ? "" : "disabled"}>
+                <option value="256x144:25">144p — fastest fps</option>
+                <option value="480x270:40" selected>360p</option>
+                <option value="640x360:50">480p</option>
+                <option value="1280x720:60">720p — heaviest</option>
+              </select>
+            </label>
+            <label class="field" style="margin:0"><span>FPS</span>
+              <select id="camFps" ${allow ? "" : "disabled"}>
+                <option value="5" selected>5 fps</option>
+                <option value="10">10 fps</option>
+              </select>
+            </label>
+            <span class="role-note" style="max-width:240px">Higher quality/fps uses more bandwidth and lowers the real fps — that is limited by the watched player\u2019s connection.</span>
+          </div>
           <div class="bodycam-stage" id="camStage">
             <div class="bodycam-placeholder" id="camPlaceholder">Select a player and press Watch.</div>
             <img class="bodycam-frame hidden" id="camFrame" alt="Player screen" />
@@ -175,9 +192,16 @@ export async function tab(ctx) {
         const nextName = button.dataset.name;
         stopPolling();
 
+        const qv = (el.querySelector("#camQuality").value || "256x144:25").split(":");
+        const fps = Number(el.querySelector("#camFps").value) || 5;
+
         const result = await ctx.data.action(ctx.shortId, "bodycam_start", {
           player: nextName,
           serial: nextSerial,
+          width: qv[0],
+          height: qv[1],
+          quality: qv[2],
+          fps,
         });
         if (!result || !result.ok) {
           placeholder.textContent = (result && result.error) || "Could not start the body cam.";
@@ -197,7 +221,7 @@ export async function tab(ctx) {
         placeholder.classList.remove("hidden");
 
         poll();
-        timer = setInterval(poll, 1000);
+        timer = setInterval(poll, 700);
         playTimer = setInterval(playNext, 250);
       };
 
@@ -219,6 +243,19 @@ export async function tab(ctx) {
       });
 
       stopBtn.addEventListener("click", () => stop(true));
+
+      // Changing quality/fps mid-cam restarts the camera with the new settings.
+      ["camQuality", "camFps"].forEach((id) => {
+        const sel = el.querySelector("#" + id);
+        if (sel) {
+          sel.addEventListener("change", () => {
+            if (!serial) return;
+            const wasName = playerName;
+            const wasSerial = serial;
+            stop(true).then(() => start({ dataset: { watch: wasSerial, name: wasName } }));
+          });
+        }
+      });
 
       ctx.onCleanup(() => {
         const hadSerial = !!serial;

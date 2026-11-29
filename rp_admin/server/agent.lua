@@ -95,7 +95,9 @@ local function call(opts)
   local method = opts.method or "GET"
   local options = {
     method = method,
-    queueName = "rp_admin",
+    -- Frame uploads use their own queue so a burst of frames cannot delay
+    -- command polling or snapshots.
+    queueName = opts.queueName or "rp_admin",
     connectionAttempts = 2,
     connectTimeout = 10000,
     headers = {
@@ -841,11 +843,19 @@ function rpAdminBodycamStop()
   BODYCAM = nil
 end
 
-function rpAdminBodycamStart(player)
+function rpAdminBodycamStart(player, opts)
   rpAdminBodycamStop()
+  opts = type(opts) == "table" and opts or {}
 
   local serial = safe(function() return getPlayerSerial(player) end, "")
   if serial == "" then return false end
+
+  -- Capture settings chosen in the panel (clamped to sane ranges).
+  local width = math.max(96, math.min(1280, math.floor(tonumber(opts.width) or 256)))
+  local height = math.max(54, math.min(720, math.floor(tonumber(opts.height) or 144)))
+  local quality = math.max(10, math.min(90, math.floor(tonumber(opts.quality) or 25)))
+  local fps = math.max(1, math.min(10, math.floor(tonumber(opts.fps) or 5)))
+  local interval = math.floor(1000 / fps)
 
   BODYCAM = {
     player = player,
@@ -853,6 +863,9 @@ function rpAdminBodycamStart(player)
     name = getPlayerName(player),
     busy = false,
     startedAt = getRealTime().timestamp,
+    width = width,
+    height = height,
+    quality = quality,
     timer = nil,
   }
 
@@ -867,17 +880,18 @@ function rpAdminBodycamStart(player)
     end
     -- One capture in flight at a time: an MTA screenshot travels server ->
     -- client -> server (the player's upload speed dominates), so the round
-    -- trip decides the fps. Smaller frames keep the client upload quick.
+    -- trip decides the fps. Smaller frames keep the client upload quick, and
+    -- the per-screenshot bandwidth cap is raised so it does not throttle us.
     if BODYCAM.busy then return end
-    local ok = takePlayerScreenShot(BODYCAM.player, 256, 144, "rpadmin_bodycam", 25, 20000, 400)
+    local ok = takePlayerScreenShot(BODYCAM.player, BODYCAM.width, BODYCAM.height, "rpadmin_bodycam", BODYCAM.quality, 400000, 400)
     if ok then
       BODYCAM.busy = true
     else
       log("bodycam screenshot request rejected (check ACL function.takePlayerScreenShot)")
     end
-  end, 250, 0)
+  end, interval, 0)
 
-  return true
+  return true, { fps = fps, width = width, height = height, quality = quality }
 end
 
 addEventHandler("onPlayerScreenShot", root, function(resource, status, imagedata, timestamp, tag)
@@ -912,6 +926,7 @@ addEventHandler("onPlayerScreenShot", root, function(resource, status, imagedata
   local cam = BODYCAM
   call({
     method = "POST",
+    queueName = "rp_admin_frames",
     path = "/rpc/agent_push_frame",
     body = {
       p_server = CFG.serverUuid,

@@ -474,11 +474,18 @@ handlers["bodycam_start"] = function(args)
   if type(rpAdminBodycamStart) ~= "function" then
     return false, nil, "Body cam is not available"
   end
-  if not rpAdminBodycamStart(player) then
+  local opts = {
+    width = tonumber(args.width),
+    height = tonumber(args.height),
+    quality = tonumber(args.quality),
+    fps = tonumber(args.fps),
+  }
+  local ok, info = rpAdminBodycamStart(player, opts)
+  if not ok then
     return false, nil, "Could not start the body cam"
   end
   if type(rpAdminQueueSnapshot) == "function" then rpAdminQueueSnapshot(800) end
-  return true, { player = getPlayerName(player), serial = getPlayerSerial(player) }
+  return true, { player = getPlayerName(player), serial = getPlayerSerial(player), settings = info }
 end
 
 handlers["bodycam_stop"] = function()
