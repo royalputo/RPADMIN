@@ -523,14 +523,15 @@ export const supabaseApi = {
     }
   },
 
-  async getFrame(shortId, serial) {
+  async getFrames(shortId, serial, afterId) {
     const server = await resolveServer(shortId);
-    if (!server || !serial) return null;
+    if (!server || !serial) return [];
+    const after = afterId ? `&id=gt.${Number(afterId)}` : "";
     const rows = await rest(
-      `/player_frames?select=frame,created_at&server_id=eq.${server.id}` +
-        `&player_serial=eq.${quote(serial)}&order=id.desc&limit=1`
+      `/player_frames?select=id,frame,created_at&server_id=eq.${server.id}` +
+        `&player_serial=eq.${quote(serial)}${after}&order=id.desc&limit=12`
     );
-    return rows && rows[0] ? rows[0] : null;
+    return (rows || []).slice().reverse();
   },
 
   async myInvites() {

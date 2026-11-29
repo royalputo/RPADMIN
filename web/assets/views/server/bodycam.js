@@ -83,13 +83,22 @@ export async function tab(ctx) {
       const meta = el.querySelector("#camMeta");
 
       let timer = null;
+      let playTimer = null;
       let serial = null;
       let playerName = null;
+      let queue = [];
+      let lastFrameId = 0;
+      let waitTicks = 0;
+      let frameTimes = [];
 
       const stopPolling = () => {
         if (timer) {
           clearInterval(timer);
           timer = null;
+        }
+        if (playTimer) {
+          clearInterval(playTimer);
+          playTimer = null;
         }
       };
 
@@ -97,7 +106,10 @@ export async function tab(ctx) {
         stopPolling();
         serial = null;
         playerName = null;
+        queue = [];
+        lastFrameId = 0;
         waitTicks = 0;
+        frameTimes = [];
         frame.classList.add("hidden");
         frame.removeAttribute("src");
         placeholder.classList.remove("hidden");
@@ -108,19 +120,37 @@ export async function tab(ctx) {
         meta.textContent = "";
       };
 
-      let waitTicks = 0;
+      // Playback: drain the buffer at ~4 fps so captured frames play as a
+      // continuous low-fps video instead of a once-per-second jump.
+      const playNext = () => {
+        if (!serial) return;
+        const next = queue.shift();
+        if (!next) return;
+        const now = Date.now();
+        frameTimes = frameTimes.filter((t) => now - t <= 5000);
+        const fps = (frameTimes.length / 5).toFixed(1);
+        frame.src = `data:image/jpeg;base64,${next.frame}`;
+        frame.classList.remove("hidden");
+        placeholder.classList.add("hidden");
+        status.textContent = "live";
+        meta.textContent = `${playerName} \u00b7 buffer ${queue.length} \u00b7 ${fps} fps`;
+      };
 
       const poll = async () => {
         if (!serial) return;
         try {
-          const row = await ctx.data.getFrame(ctx.shortId, serial);
-          if (row && row.frame) {
+          const rows = await ctx.data.getFrames(ctx.shortId, serial, lastFrameId || 0);
+          if (rows.length) {
+            const now = Date.now();
+            rows.forEach((r) => {
+              if (r.id > lastFrameId) {
+                lastFrameId = r.id;
+                queue.push(r);
+                frameTimes.push(now);
+              }
+            });
+            while (queue.length > 24) queue.shift();
             waitTicks = 0;
-            frame.src = `data:image/jpeg;base64,${row.frame}`;
-            frame.classList.remove("hidden");
-            placeholder.classList.add("hidden");
-            status.textContent = "live";
-            meta.textContent = `${playerName} \u00b7 frame ${new Date(row.created_at).toLocaleTimeString()}`;
           } else {
             waitTicks += 1;
             status.textContent = "waiting";
@@ -156,6 +186,10 @@ export async function tab(ctx) {
 
         serial = nextSerial;
         playerName = nextName;
+        queue = [];
+        lastFrameId = 0;
+        waitTicks = 0;
+        frameTimes = [];
         title.textContent = nextName;
         stopBtn.disabled = false;
         status.textContent = "starting";
@@ -164,6 +198,7 @@ export async function tab(ctx) {
 
         poll();
         timer = setInterval(poll, 1000);
+        playTimer = setInterval(playNext, 250);
       };
 
       const stop = async (sendCommand) => {

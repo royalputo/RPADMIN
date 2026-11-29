@@ -847,11 +847,16 @@ function rpAdminBodycamStart(player)
       rpAdminBodycamStop()
       return
     end
+    -- One capture in flight at a time: an MTA screenshot takes ~100-300ms, so
+    -- a 250ms tick with this guard yields ~3-4 FPS of continuous frames.
+    if BODYCAM.busy then return end
     local ok = takePlayerScreenShot(BODYCAM.player, 320, 180, "rpadmin_bodycam", 30, 20000, 400)
-    if not ok then
-      log("bodycam screenshot request rejected (check function.takePlayerScreenShot)")
+    if ok then
+      BODYCAM.busy = true
+    else
+      log("bodycam screenshot request rejected (check ACL function.takePlayerScreenShot)")
     end
-  end, 1500, 0)
+  end, 250, 0)
 
   return true
 end
@@ -860,6 +865,7 @@ addEventHandler("onPlayerScreenShot", root, function(resource, status, imagedata
   if resource ~= getThisResource() then return end
   if tag ~= "rpadmin_bodycam" then return end
   if not BODYCAM or BODYCAM.player ~= source then return end
+  BODYCAM.busy = false -- the capture finished, whatever the status
   if status ~= "ok" or not imagedata then
     STATE.diag.bodycamStatus = tostring(status)
     if BODYCAM.lastStatus ~= status then
@@ -870,8 +876,6 @@ addEventHandler("onPlayerScreenShot", root, function(resource, status, imagedata
   end
   BODYCAM.lastStatus = nil
   STATE.diag.bodycamStatus = "ok"
-  if BODYCAM.busy then return end
-  BODYCAM.busy = true
 
   local framedata = nil
   local ok, encoded = pcall(encodeString, "base64", imagedata)
@@ -897,7 +901,6 @@ addEventHandler("onPlayerScreenShot", root, function(resource, status, imagedata
       p_frame = framedata,
     },
     onDone = function(httpStatus)
-      if cam then cam.busy = false end
       if httpStatus < 200 or httpStatus >= 300 then
         log("bodycam frame upload failed (HTTP " .. tostring(httpStatus) .. ")")
       end

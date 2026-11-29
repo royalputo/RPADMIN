@@ -721,8 +721,8 @@ export const mockApi = {
     return delay({ ok: true, message: `OS set to ${os}` });
   },
 
-  async getFrame() {
-    return delay(null, 30);
+  async getFrames() {
+    return delay([], 30);
   },
 
   async myInvites() {
