@@ -110,13 +110,15 @@ addEventHandler("rpMenu:respawnVehicles", root, function()
 end)
 
 -- player moderation: kick / ban / mute / freeze / heal / bring / slap / goto
--- (ACL-gated inside MTA)
+-- / dm / warn (ACL-gated inside MTA)
 addEvent("rpMenu:playerAction", true)
-addEventHandler("rpMenu:playerAction", root, function(action, targetName)
+addEventHandler("rpMenu:playerAction", root, function(action, targetName, extra)
   local player = client
   if not isMenuStaff(player) then return end
   local target = getPlayerFromName(tostring(targetName or ""))
-  if not target or target == player then return end
+  if not target then return end
+  local harmful = (action == "kick" or action == "ban" or action == "slap")
+  if target == player and harmful then return end
 
   if action == "kick" then
     kickPlayer(target, player, "Kicked from RpAdmin menu")
@@ -146,7 +148,36 @@ addEventHandler("rpMenu:playerAction", root, function(action, targetName)
   elseif action == "goto" then
     local x, y, z = getElementPosition(target)
     setElementPosition(player, x + 1, y, z)
+  elseif action == "dm" then
+    local text = tostring(extra or ""):gsub("^%s+", "")
+    if text ~= "" then
+      outputChatBox("[DM from " .. getPlayerName(player) .. "] " .. text:sub(1, 150), target, 140, 200, 255)
+    end
+  elseif action == "warn" then
+    local text = tostring(extra or "")
+    if text == "" then text = "You have been warned by staff" end
+    outputChatBox("[WARN] " .. text:sub(1, 150), target, 255, 190, 60)
   end
+end)
+
+-- player detail info for the in-game dialog
+addEvent("rpMenu:playerInfo", true)
+addEventHandler("rpMenu:playerInfo", root, function(targetName)
+  local player = client
+  if not isMenuStaff(player) then return end
+  local target = getPlayerFromName(tostring(targetName or ""))
+  if not target then return end
+  local account = getPlayerAccount(target)
+  triggerClientEvent(player, "rpMenu:playerInfoData", player, {
+    name = getPlayerName(target),
+    id = getElementID(target),
+    ping = getPlayerPing(target),
+    health = math.floor(getElementHealth(target) or 0),
+    armor = math.floor(getPedArmor(target) or 0),
+    serial = getPlayerSerial(target),
+    ip = getPlayerIP(target) or "",
+    account = (account and not isGuestAccount(account)) and getAccountName(account) or "guest",
+  })
 end)
 
 -- server systems from the quick menu: time + weather

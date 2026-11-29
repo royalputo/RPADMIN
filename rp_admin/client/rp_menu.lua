@@ -208,12 +208,46 @@ local function filteredPlayers()
     if player ~= localPlayer then
       local name = getPlayerName(player)
       if q == "" or name:lower():find(q, 1, true) then
-        list[#list + 1] = { name = name, id = getElementID(player), ping = getPlayerPing(player) }
+        list[#list + 1] = { name = name, id = getElementID(player), ping = getPlayerPing(player), you = player == localPlayer }
       end
     end
   end
   return list
 end
+
+-- ------------------------------------------------------------------
+-- player detail dialog
+-- ------------------------------------------------------------------
+
+local detailFor = nil
+local detailTab = "actions"
+local detailInfo = nil
+local dmMode = false
+local dmText = ""
+
+local function openDetail(name)
+  detailFor = name
+  detailTab = "actions"
+  detailInfo = nil
+  dmMode = false
+  dmText = ""
+  triggerServerEvent("rpMenu:playerInfo", localPlayer, name)
+end
+
+local function closeDetail()
+  detailFor = nil
+  detailInfo = nil
+  detailTab = "actions"
+  dmMode = false
+  dmText = ""
+end
+
+addEvent("rpMenu:playerInfoData", true)
+addEventHandler("rpMenu:playerInfoData", root, function(data)
+  if data and detailFor and data.name == detailFor then
+    detailInfo = data
+  end
+end)
 
 -- ------------------------------------------------------------------
 -- menu drawing
@@ -387,38 +421,12 @@ local function drawMenu()
         dxDrawRectangle(cx + 14, cy + (cardH - 24) / 2, 24, 24, tocolor(35, 90, 70, 235))
         dxDrawText(tostring(p.id or "?"), cx + 14, cy + (cardH - 24) / 2, cx + 38, cy + (cardH + 24) / 2,
           tocolor(110, 231, 160, 255), 0.95, "default-bold", "center", "center")
-        dxDrawText(p.name, cx + 50, cy, cx + cardW - 190, cy + cardH, tocolor(231, 235, 245, 255), 1.15, "default-bold", "left", "center")
+        dxDrawText(p.name .. (p.you and " (you)" or ""), cx + 50, cy, cx + cardW - 190, cy + cardH, tocolor(231, 235, 245, 255), 1.15, "default-bold", "left", "center")
         dxDrawText(p.ping .. " ms", cx + cardW - 170, cy, cx + cardW - 20, cy + cardH, tocolor(139, 147, 167, 255), 1, "default", "right", "center")
         hitZones[#hitZones + 1] = { x = cx, y = cy, w = cardW, h = cardH, act = "click",
-          onClick = function() selPlayer = isSel and nil or p.name; selIndex = i - 1 end }
-        -- quick actions under the selected card
-        if isSel then
-          local actions = {
-            { id = "kick", label = "KICK", color = tocolor(255, 154, 154, 255) },
-            { id = "ban", label = "BAN", color = tocolor(255, 154, 154, 255) },
-            { id = "mute", label = "MUTE", color = tocolor(251, 191, 92, 255) },
-            { id = "freeze", label = "FRZ", color = tocolor(251, 191, 92, 255) },
-            { id = "heal", label = "HEAL", color = tocolor(110, 231, 160, 255) },
-            { id = "bring", label = "BRING", color = tocolor(122, 162, 255, 255) },
-            { id = "slap", label = "SLAP", color = tocolor(251, 191, 92, 255) },
-            { id = "goto", label = "GOTO", color = tocolor(122, 162, 255, 255) },
-          }
-          local bw = math.floor((cardW - 48) / 4)
-          local bh = math.floor(30 * scale)
-          for ai, a in ipairs(actions) do
-            local col = (ai - 1) % 4
-            local rowOff = math.floor((ai - 1) / 4)
-            local bx = cx + 14 + col * (bw + 8)
-            local by = cy + cardH + 6 + rowOff * (bh + 4)
-            dxDrawRectangle(bx, by, bw, bh, tocolor(23, 28, 42, 235))
-            dxDrawText(a.label, bx, by, bx + bw, by + bh, a.color, 0.95, "default-bold", "center", "center")
-            hitZones[#hitZones + 1] = { x = bx, y = by, w = bw, h = bh, act = "click",
-              onClick = function() triggerServerEvent("rpMenu:playerAction", localPlayer, a.id, name) end }
-          end
-        end
+          onClick = function() openDetail(p.name) end }
         drawn = drawn + 1
         cy = cy + cardH + 8
-        if isSel then cy = cy + 2 * (math.floor(30 * scale) + 4) end
         if cy + cardH > py + ph - 8 then break end
       end
 
@@ -431,7 +439,7 @@ local function drawMenu()
         dxDrawRectangle(px + pw - 10, thumbY, 4, thumbH, tocolor(110, 231, 160, 200))
       end
     end
-  elseif activeTab == "web" then  elseif activeTab == "web" then
+  elseif activeTab == "web" then
     drawRow(rowX, ry, rowW, rowH, "W", "Panel", webUrl ~= "" and webUrl or "not configured", tocolor(122, 162, 255, 255))
     ry = ry + rowH
     drawRow(rowX, ry, rowW, rowH, "o", "Connector", connectorOnline and "online" or "offline", connectorOnline and tocolor(110, 231, 160, 255) or tocolor(255, 154, 154, 255))
@@ -447,6 +455,129 @@ local function drawMenu()
   dxDrawRectangle(x, fy, w, 1, tocolor(45, 52, 70, 255))
   dxDrawText(collapsed and "▲" or "▼", x, fy, x + w, y + h, tocolor(139, 147, 167, 255), 1, "default-bold", "center", "center")
   hitZones[#hitZones + 1] = { x = x, y = fy, w = w, h = footH, act = "collapse" }
+
+  drawDetail(scale)
+end
+
+-- ------------------------------------------------------------------
+-- detail dialog drawing
+-- ------------------------------------------------------------------
+
+local function drawButton(x, y, w, h, label, color, onClick)
+  dxDrawRectangle(x, y, w, h, tocolor(16, 20, 30, 235))
+  dxDrawRectangle(x, y, w, 1, tocolor(110, 231, 160, 220))
+  dxDrawRectangle(x, y + h - 1, w, 1, tocolor(110, 231, 160, 220))
+  dxDrawRectangle(x, y, 1, h, tocolor(110, 231, 160, 220))
+  dxDrawRectangle(x + w - 1, y, 1, h, tocolor(110, 231, 160, 220))
+  dxDrawText(label, x, y, x + w, y + h, color, 0.95, "default-bold", "center", "center")
+  hitZones[#hitZones + 1] = { x = x, y = y, w = w, h = h, act = "click", onClick = onClick }
+end
+
+local function drawDetail(scale)
+  if not detailFor then return end
+  local sw, sh = guiGetScreenSize()
+  dxDrawRectangle(0, 0, sw, sh, tocolor(5, 7, 12, 170))
+  local w = math.floor(640 * scale)
+  local h = math.floor(430 * scale)
+  local x = math.floor((sw - w) / 2)
+  local y = math.floor((sh - h) / 2)
+  dxDrawRectangle(x, y, w, h, tocolor(13, 16, 24, 248))
+  dxDrawRectangle(x, y, w, 2, tocolor(79, 124, 255, 255))
+
+  -- title + close
+  local infoId = (detailInfo and detailInfo.id) or "?"
+  dxDrawText("[" .. tostring(infoId) .. "] " .. detailFor, x + 20, y + 14, x + w - 60, y + 50,
+    tocolor(231, 235, 245, 255), 1.3 * scale, "default-bold", "left", "center")
+  dxDrawText("x", x + w - 48, y + 10, x + w - 14, y + 50, tocolor(255, 154, 154, 255), 1.4, "default-bold", "center", "center")
+  hitZones[#hitZones + 1] = { x = x + w - 52, y = y + 10, w = 42, h = 44, act = "click", onClick = closeDetail }
+  dxDrawRectangle(x + 12, y + 52, w - 24, 1, tocolor(45, 52, 70, 255))
+
+  -- sidebar
+  local sx = x + 12
+  local sy = y + 64
+  local sw2 = math.floor(150 * scale)
+  local tabs = { { id = "actions", label = "Actions" }, { id = "info", label = "Info" } }
+  for _, t in ipairs(tabs) do
+    local selected = detailTab == t.id
+    dxDrawRectangle(sx, sy, sw2, math.floor(38 * scale), selected and tocolor(35, 45, 72, 245) or tocolor(16, 20, 30, 200))
+    dxDrawText(t.label, sx + 12, sy, sx + sw2, sy + math.floor(38 * scale),
+      selected and tocolor(231, 235, 245, 255) or tocolor(139, 147, 167, 255), 1.05 * scale, "default-bold", "left", "center")
+    hitZones[#hitZones + 1] = { x = sx, y = sy, w = sw2, h = math.floor(38 * scale), act = "click",
+      onClick = function() detailTab = t.id end }
+    sy = sy + math.floor(44 * scale)
+  end
+
+  -- content
+  local cx = sx + sw2 + 16
+  local cw = x + w - cx - 16
+  local cy = y + 64
+
+  local function doAction(id)
+    if id == "dm" then
+      dmMode = true
+      dmText = ""
+      return
+    end
+    triggerServerEvent("rpMenu:playerAction", localPlayer, id, detailFor)
+  end
+
+  if detailTab == "actions" then
+    dxDrawText("Player Actions", cx, cy, cx + cw, cy + 32, tocolor(231, 235, 245, 255), 1.25 * scale, "default-bold", "left", "top")
+    cy = cy + 46
+    local function group(title, items)
+      dxDrawText(title, cx, cy, cx + cw, cy + 24, tocolor(139, 147, 167, 255), 1, "default", "left", "top")
+      cy = cy + 30
+      local bw = math.floor((cw - 3 * 10) / #items)
+      local bh = math.floor(36 * scale)
+      for i, it in ipairs(items) do
+        local bx = cx + (i - 1) * (bw + 10)
+        drawButton(bx, cy, bw, bh, it.label, tocolor(110, 231, 160, 255), function() doAction(it.id) end)
+      end
+      cy = cy + bh + 16
+    end
+    group("Moderation", {
+      { id = "dm", label = "DM" },
+      { id = "warn", label = "WARN" },
+      { id = "kick", label = "KICK" },
+      { id = "freeze", label = "FREEZE" },
+    })
+    group("Interaction", {
+      { id = "heal", label = "HEAL" },
+      { id = "goto", label = "GO TO" },
+      { id = "bring", label = "BRING" },
+      { id = "spectate", label = "SPECTATE" },
+    })
+    group("Troll", {
+      { id = "slap", label = "SLAP" },
+    })
+    if dmMode then
+      dxDrawRectangle(cx, y + h - 64, cw, 40, tocolor(10, 12, 18, 220))
+      dxDrawText("DM to " .. detailFor .. ": " .. dmText .. "_", cx + 10, y + h - 64, cx + cw - 10, y + h - 24,
+        tocolor(231, 235, 245, 255), 1, "default", "left", "center")
+    end
+  elseif detailTab == "info" then
+    dxDrawText("Player Info", cx, cy, cx + cw, cy + 32, tocolor(231, 235, 245, 255), 1.25 * scale, "default-bold", "left", "top")
+    cy = cy + 46
+    if not detailInfo then
+      dxDrawText("Loading info...", cx, cy, cx + cw, cy + 30, tocolor(139, 147, 167, 255), 1, "default", "left", "top")
+      return
+    end
+    local rows = {
+      { "Name", detailInfo.name },
+      { "Element ID", tostring(detailInfo.id) },
+      { "Ping", tostring(detailInfo.ping) .. " ms" },
+      { "Health", tostring(detailInfo.health) .. " / 100" },
+      { "Armor", tostring(detailInfo.armor) .. " / 100" },
+      { "Account", detailInfo.account or "guest" },
+      { "Serial", detailInfo.serial or "-" },
+      { "IP", detailInfo.ip ~= "" and detailInfo.ip or "-" },
+    }
+    for _, r in ipairs(rows) do
+      dxDrawText(r[1], cx, cy, cx + 130, cy + 26, tocolor(139, 147, 167, 255), 1, "default-bold", "left", "center")
+      dxDrawText(r[2], cx + 140, cy, cx + cw, cy + 26, tocolor(231, 235, 245, 255), 1, "default", "left", "center")
+      cy = cy + 30
+    end
+  end
 end
 
 -- ------------------------------------------------------------------
@@ -495,6 +626,13 @@ end
 
 local function menuKey(key)
   if not visible or not allow or collapsed then return end
+  if detailFor then
+    if key == "enter" and dmMode and dmText ~= "" then
+      triggerServerEvent("rpMenu:playerAction", localPlayer, "dm", detailFor, dmText)
+      dmText = ""
+    end
+    return
+  end
   if activeTab == "players" then
     local list = filteredPlayers()
     local total = #list
@@ -505,7 +643,7 @@ local function menuKey(key)
       selIndex = math.min(total - 1, selIndex + 1)
     elseif key == "enter" then
       local p = list[selIndex + 1]
-      if p then selPlayer = (selPlayer == p.name) and nil or p.name end
+      if p then openDetail(p.name) end
     end
     return
   end
@@ -540,6 +678,14 @@ bindKey("arrow_l", "down", function() menuKey("arrow_l") end)
 bindKey("arrow_r", "down", function() menuKey("arrow_r") end)
 bindKey("enter", "down", function() menuKey("enter") end)
 bindKey("backspace", "down", function()
+  if visible and allow and detailFor then
+    if dmMode and dmText ~= "" then
+      dmText = dmText:sub(1, -2)
+    else
+      closeDetail()
+    end
+    return
+  end
   if visible and allow and activeTab == "players" then
     if searchText ~= "" then
       searchText = searchText:sub(1, -2)
@@ -555,6 +701,10 @@ end)
 
 -- typed characters feed the players search box
 addEventHandler("onClientCharacter", root, function(ch)
+  if visible and allow and detailFor and dmMode and ch and string.byte(ch) and string.byte(ch) >= 32 then
+    dmText = dmText .. ch
+    return
+  end
   if visible and allow and activeTab == "players" and ch and string.byte(ch) and string.byte(ch) >= 32 then
     searchText = searchText .. ch
     selIndex = 0
