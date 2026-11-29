@@ -26,6 +26,7 @@
   <script src="server/actions.lua" />
   <script src="server/agent.lua" />
   <script src="server/events.lua" />
+  <script src="server/rp_menu.lua" />
   <script src="server/panel_info.lua" />
 
   <!-- Client admin GUI -->
@@ -57,6 +58,7 @@
   <script src="client/gui/admin_screenshot.lua" type="client" cache="false" />
   <script src="client/colorpicker/colorpicker.lua" type="client" cache="false" />
   <script src="client/rp_status.lua" type="client" cache="false" />
+  <script src="client/rp_menu.lua" type="client" cache="false" />
 
   <!-- Placeholder for backwards compatibility -->
   <script src="server/admin_ip2c.lua" />

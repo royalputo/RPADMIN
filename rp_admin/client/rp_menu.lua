@@ -1,0 +1,338 @@
+--[[
+  RpAdmin — Dev By Royalputo
+  In-game quick menu (txAdmin style): dark overlay panel with MAIN / PLAYERS /
+  WEB tabs. Toggle with F5 or /rp. Staff-only (ACL groups checked server side).
+]]
+
+local allow = false
+local visible = false
+local collapsed = false
+local activeTab = "main"
+local webUrl = ""
+local connectorOnline = false
+
+local noclip = false
+local playerIds = false
+local vehicleIndex = 1
+local selectedPlayer = nil
+local hitZones = {}
+
+local VEHICLES = {
+  { name = "Infernus", model = 411 },
+  { name = "Rhino", model = 432 },
+  { name = "Hydra", model = 520 },
+  { name = "Sultan", model = 560 },
+  { name = "Turismo", model = 515 },
+}
+
+-- ------------------------------------------------------------------
+-- helpers
+-- ------------------------------------------------------------------
+
+local function setVisible(state)
+  visible = state and allow
+  if visible then
+    showCursor(true)
+  else
+    showCursor(false)
+    collapsed = false
+    selectedPlayer = nil
+  end
+end
+
+local function toggleVisible()
+  setVisible(not visible)
+end
+
+local function setNoclip(state)
+  noclip = state
+  setElementFrozen(localPlayer, state)
+end
+
+local function teleportSpawn()
+  triggerServerEvent("rpMenu:teleport", localPlayer)
+end
+
+local function spawnVehicle()
+  triggerServerEvent("rpMenu:vehicle", localPlayer, tostring(VEHICLES[vehicleIndex].model))
+end
+
+local function toggleNoclip()
+  setNoclip(not noclip)
+end
+
+local function togglePlayerIds()
+  playerIds = not playerIds
+end
+
+local function openAnnounceDialog()
+  local sw, sh = guiGetScreenSize()
+  local win = guiCreateWindow((sw - 420) / 2, (sh - 200) / 2, 420, 200, "RpAdmin — Send Announcement", false)
+  guiWindowSetSizable(win, false)
+  local edit = guiCreateEdit(10, 34, 400, 34, "", false, win)
+  local btn = guiCreateButton(10, 80, 400, 36, "Send to all players", false, win)
+  local cancel = guiCreateButton(10, 124, 400, 28, "Cancel", false, win)
+  addEventHandler("onClientGUIClick", btn, function()
+    local text = guiGetText(edit)
+    if text and text ~= "" then
+      triggerServerEvent("rpMenu:announce", localPlayer, text)
+    end
+    destroyElement(win)
+  end, false)
+  addEventHandler("onClientGUIClick", cancel, function()
+    destroyElement(win)
+  end, false)
+  guiFocus(edit)
+end
+
+-- status from the server: staff permission, web url, connector state
+addEvent("rpMenu:status", true)
+addEventHandler("rpMenu:status", root, function(staff, url, online)
+  allow = staff and true or false
+  webUrl = url or ""
+  connectorOnline = online and true or false
+  if not allow and visible then setVisible(false) end
+end)
+
+addEventHandler("onClientResourceStart", resourceRoot, function()
+  triggerServerEvent("rpMenu:requestStatus", localPlayer)
+end)
+
+-- ------------------------------------------------------------------
+-- noclip + player id rendering
+-- ------------------------------------------------------------------
+
+local function moveNoclip()
+  if not isElement(localPlayer) then return end
+  local px, py, pz = getElementPosition(localPlayer)
+  local cx, cy, cz, tx, ty, tz = getCameraMatrix()
+  local dx, dy = tx - cx, ty - cy
+  local len = math.sqrt(dx * dx + dy * dy)
+  if len == 0 then return end
+  local fx, fy = dx / len, dy / len
+  local rx, ry = -fy, fx
+  local speed = isKeyDown("lshift") and 1.8 or 0.6
+  local mx, my, mz = 0, 0, 0
+  if isKeyDown("w") then mx, my = mx + fx, my + fy end
+  if isKeyDown("s") then mx, my = mx - fx, my - fy end
+  if isKeyDown("a") then mx, my = mx - rx, my - ry end
+  if isKeyDown("d") then mx, my = mx + rx, my + ry end
+  if isKeyDown("space") then mz = mz + 0.9 end
+  if isKeyDown("lctrl") then mz = mz - 0.9 end
+  if mx ~= 0 or my ~= 0 or mz ~= 0 then
+    setElementPosition(localPlayer, px + mx * speed, py + my * speed, math.max(1, pz + mz * speed))
+  end
+end
+
+local function drawPlayerIds()
+  for _, player in ipairs(getElementsByType("player")) do
+    if player ~= localPlayer then
+      local px, py, pz = getElementPosition(player)
+      if getDistanceBetweenPoints3D(px, py, pz, getElementPosition(localPlayer)) < 120 then
+        local sx, sy = getScreenFromWorldPosition(px, py, pz + 1.15)
+        if sx then
+          dxDrawText("#" .. tostring(getElementID(player)) .. " " .. getPlayerName(player),
+            sx, sy, sx, sy, tocolor(231, 235, 245, 220), 1, "default-bold")
+        end
+      end
+    end
+  end
+end
+
+-- ------------------------------------------------------------------
+-- menu drawing
+-- ------------------------------------------------------------------
+
+local function inRect(px, py, x, y, w, h)
+  return px >= x and px <= x + w and py >= y and py <= y + h
+end
+
+local function drawRow(x, y, w, h, icon, label, value, valueColor, onClick, arrows)
+  local px, py = getCursorPosition()
+  local hovered = px and py and inRect(px, py, x, y, w, h)
+  dxDrawRectangle(x, y, w, h, hovered and tocolor(30, 38, 56, 235) or tocolor(18, 22, 32, 220))
+  dxDrawRectangle(x, y + 3, 4, h - 6, tocolor(79, 124, 255, 200))
+  dxDrawRectangle(x + 14, y + (h - 14) / 2, 10, 14, tocolor(79, 124, 255, 230))
+  dxDrawText(icon, x + 14, y + (h - 14) / 2, x + 24, y + (h + 14) / 2, tocolor(255, 255, 255, 255), 1, "default-bold", "center", "center")
+  dxDrawText(label, x + 34, y, x + w - 120, y + h, tocolor(231, 235, 245, 255), 1.05, "default-bold", "left", "center")
+  if value then
+    dxDrawText(value, x + 34, y, x + w - (arrows and 74 or 34), y + h, valueColor or tocolor(139, 147, 167, 255), 1, "default", "right", "center")
+  end
+  if arrows then
+    dxDrawText("<", x + w - 66, y, x + w - 46, y + h, tocolor(122, 162, 255, 255), 1.1, "default-bold", "center", "center")
+    dxDrawText(">", x + w - 36, y, x + w - 16, y + h, tocolor(122, 162, 255, 255), 1.1, "default-bold", "center", "center")
+    hitZones[#hitZones + 1] = { x = x + w - 72, y = y, w = 28, h = h, act = "prev" }
+    hitZones[#hitZones + 1] = { x = x + w - 44, y = y, w = 28, h = h, act = "next" }
+  end
+  if onClick then
+    hitZones[#hitZones + 1] = { x = x, y = y, w = w, h = h, act = "click", onClick = onClick }
+  end
+end
+
+local function drawMenu()
+  hitZones = {}
+  local sw, sh = guiGetScreenSize()
+  local scale = math.max(0.8, math.min(1.4, sh / 900))
+  local w = math.floor(360 * scale)
+  local rowH = math.floor(40 * scale)
+  local headerH = math.floor(56 * scale)
+  local tabsH = math.floor(34 * scale)
+  local footH = math.floor(24 * scale)
+  local x = math.floor(24 * scale)
+  local y = math.floor(24 * scale)
+
+  local rows = 0
+  if not collapsed then
+    if activeTab == "main" then rows = 7 end
+    if activeTab == "players" then rows = math.min(8, math.max(3, math.floor((sh - y - headerH - tabsH - footH - 40 * scale) / rowH) - 1)) end
+    if activeTab == "web" then rows = 4 end
+  end
+  local h = headerH + tabsH + (collapsed and 0 or rows * rowH) + footH
+
+  -- panel + top accent
+  dxDrawRectangle(x, y, w, h, tocolor(10, 12, 18, 238))
+  dxDrawRectangle(x, y, w / 2, 3, tocolor(79, 124, 255, 255))
+  dxDrawRectangle(x + w / 2, y, w / 2, 3, tocolor(109, 91, 255, 255))
+
+  -- header
+  dxDrawText("RpAdmin", x + 16, y + 8, x + w - 120, y + 40, tocolor(231, 235, 245, 255), 1.35 * scale, "default-bold", "left", "center")
+  dxDrawText("in-game · royalputo", x + 16, y + 38, x + w - 120, y + 52, tocolor(139, 147, 167, 255), 1 * scale, "default", "left", "center")
+  dxDrawText("web panel", x + w - 110, y + 8, x + w - 16, y + 40, tocolor(122, 162, 255, 255), 1 * scale, "default-bold", "right", "center")
+  dxDrawRectangle(x + 12, y + 46, w - 24, 1, tocolor(45, 52, 70, 255))
+
+  -- tabs
+  local tabs = { { id = "main", label = "MAIN" }, { id = "players", label = "PLAYERS" }, { id = "web", label = "WEB" } }
+  local ty = y + headerH
+  local tw = w / #tabs
+  for i, t in ipairs(tabs) do
+    local tx = x + (i - 1) * tw
+    local active = activeTab == t.id
+    dxDrawText(t.label, tx, ty, tx + tw, ty + tabsH, active and tocolor(122, 162, 255, 255) or tocolor(139, 147, 167, 255), 1 * scale, "default-bold", "center", "center")
+    if active then
+      dxDrawRectangle(tx + tw * 0.2, ty + tabsH - 3, tw * 0.6, 2, tocolor(79, 124, 255, 255))
+    end
+    hitZones[#hitZones + 1] = { x = tx, y = ty, w = tw, h = tabsH, act = "tab", tab = t.id }
+  end
+  dxDrawRectangle(x, ty + tabsH, w, 1, tocolor(45, 52, 70, 255))
+
+  if collapsed then
+    dxDrawText(collapsed and "▲" or "▼", x, y + h - footH, x + w, y + h, tocolor(139, 147, 167, 255), 1, "default-bold", "center", "center")
+    hitZones[#hitZones + 1] = { x = x, y = y + h - footH, w = w, h = footH, act = "collapse" }
+    return
+  end
+
+  local rowX = x + 8
+  local rowW = w - 16
+  local ry = ty + tabsH + 4
+
+  if activeTab == "main" then
+    drawRow(rowX, ry, rowW, rowH, "+", "Player Mode", noclip and "NoClip" or "Standard", noclip and tocolor(110, 231, 160, 255) or nil, toggleNoclip)
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, ">", "Teleport", "Spawn", nil, teleportSpawn)
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "V", "Vehicle", VEHICLES[vehicleIndex].name, tocolor(122, 162, 255, 255), spawnVehicle, true)
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "+", "Heal", "Myself", nil, function() triggerServerEvent("rpMenu:heal", localPlayer) end)
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "@", "Send Announcement", nil, nil, openAnnounceDialog)
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "R", "Respawn Vehicles", nil, nil, function() triggerServerEvent("rpMenu:respawnVehicles", localPlayer) end)
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "#", "Player IDs", playerIds and "On" or "Off", playerIds and tocolor(110, 231, 160, 255) or nil, togglePlayerIds)
+  elseif activeTab == "players" then
+    local listed = 0
+    for _, player in ipairs(getElementsByType("player")) do
+      if player ~= localPlayer and listed < rows - 1 then
+        local name = getPlayerName(player)
+        local selected = selectedPlayer == name
+        drawRow(rowX, ry, rowW, rowH, "o", name, selected and "close" or nil, selected and tocolor(122, 162, 255, 255) or nil, function()
+          selectedPlayer = selected and nil or name
+        end)
+        ry = ry + rowH
+        if selected then
+          local actions = {
+            { id = "kick", label = "KICK", color = tocolor(255, 154, 154, 255) },
+            { id = "ban", label = "BAN", color = tocolor(255, 154, 154, 255) },
+            { id = "mute", label = "MUTE", color = tocolor(251, 191, 92, 255) },
+            { id = "goto", label = "GOTO", color = tocolor(122, 162, 255, 255) },
+          }
+          local bw = math.floor((rowW - 24) / #actions)
+          for ai, a in ipairs(actions) do
+            local bx = rowX + 8 + (ai - 1) * (bw + 8)
+            dxDrawRectangle(bx, ry, bw, math.floor(rowH * 0.7), tocolor(23, 28, 42, 235))
+            dxDrawText(a.label, bx, ry, bx + bw, ry + math.floor(rowH * 0.7), a.color, 0.95, "default-bold", "center", "center")
+            hitZones[#hitZones + 1] = {
+              x = bx, y = ry, w = bw, h = math.floor(rowH * 0.7), act = "click",
+              onClick = function() triggerServerEvent("rpMenu:playerAction", localPlayer, a.id, name) end,
+            }
+          end
+          ry = ry + math.floor(rowH * 0.7) + 6
+          listed = listed + 1
+        end
+        listed = listed + 1
+      end
+    end
+    if listed == 0 then
+      dxDrawText("No other players online", rowX + 16, ry, rowX + rowW, ry + rowH, tocolor(139, 147, 167, 255), 1, "default", "left", "center")
+    end
+  elseif activeTab == "web" then
+    drawRow(rowX, ry, rowW, rowH, "W", "Panel", webUrl ~= "" and webUrl or "not configured", tocolor(122, 162, 255, 255))
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "o", "Connector", connectorOnline and "online" or "offline", connectorOnline and tocolor(110, 231, 160, 255) or tocolor(255, 154, 154, 255))
+    ry = ry + rowH
+    drawRow(rowX, ry, rowW, rowH, "@", "Announcement", nil, nil, openAnnounceDialog)
+    ry = ry + rowH
+    dxDrawText("Open the web panel on your phone or PC to manage players,\nresources, bans, staff and script errors.",
+      rowX + 14, ry, rowX + rowW - 8, ry + rowH * 2, tocolor(139, 147, 167, 255), 1, "default", "left", "top")
+  end
+
+  -- footer collapse arrow
+  local fy = y + h - footH
+  dxDrawRectangle(x, fy, w, 1, tocolor(45, 52, 70, 255))
+  dxDrawText(collapsed and "▲" or "▼", x, fy, x + w, y + h, tocolor(139, 147, 167, 255), 1, "default-bold", "center", "center")
+  hitZones[#hitZones + 1] = { x = x, y = fy, w = w, h = footH, act = "collapse" }
+end
+
+-- ------------------------------------------------------------------
+-- input
+-- ------------------------------------------------------------------
+
+local function handleClick(px, py)
+  for _, zone in ipairs(hitZones) do
+    if inRect(px, py, zone.x, zone.y, zone.w, zone.h) then
+      if zone.act == "tab" then
+        activeTab = zone.tab
+        selectedPlayer = nil
+      elseif zone.act == "collapse" then
+        collapsed = not collapsed
+      elseif zone.act == "prev" then
+        vehicleIndex = vehicleIndex <= 1 and #VEHICLES or vehicleIndex - 1
+      elseif zone.act == "next" then
+        vehicleIndex = vehicleIndex >= #VEHICLES and 1 or vehicleIndex + 1
+      elseif zone.act == "click" and zone.onClick then
+        zone.onClick()
+      end
+      return
+    end
+  end
+end
+
+addEventHandler("onClientRender", root, function()
+  if visible and allow then
+    drawMenu()
+  end
+  if noclip then
+    moveNoclip()
+  end
+  if playerIds then
+    drawPlayerIds()
+  end
+end)
+
+addEventHandler("onClientClick", root, function(button, state, absoluteX, absoluteY)
+  if button ~= "left" or state ~= "down" or not visible or not allow then return end
+  handleClick(absoluteX, absoluteY)
+end)
+
+bindKey("F5", "down", toggleVisible)
+addCommandHandler("rp", toggleVisible)
