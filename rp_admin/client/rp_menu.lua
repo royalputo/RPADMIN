@@ -166,14 +166,14 @@ local function moveNoclip()
   if len == 0 then return end
   local fx, fy = dx / len, dy / len
   local rx, ry = -fy, fx
-  local speed = isKeyDown("lshift") and 1.8 or 0.6
+  local speed = getKeyState("lshift") and 1.8 or 0.6
   local mx, my, mz = 0, 0, 0
-  if isKeyDown("w") then mx, my = mx + fx, my + fy end
-  if isKeyDown("s") then mx, my = mx - fx, my - fy end
-  if isKeyDown("a") then mx, my = mx - rx, my - ry end
-  if isKeyDown("d") then mx, my = mx + rx, my + ry end
-  if isKeyDown("space") then mz = mz + 0.9 end
-  if isKeyDown("lctrl") then mz = mz - 0.9 end
+  if getKeyState("w") then mx, my = mx + fx, my + fy end
+  if getKeyState("s") then mx, my = mx - fx, my - fy end
+  if getKeyState("a") then mx, my = mx - rx, my - ry end
+  if getKeyState("d") then mx, my = mx + rx, my + ry end
+  if getKeyState("space") then mz = mz + 0.9 end
+  if getKeyState("lctrl") then mz = mz - 0.9 end
   if mx ~= 0 or my ~= 0 or mz ~= 0 then
     setElementPosition(localPlayer, px + mx * speed, py + my * speed, math.max(1, pz + mz * speed))
   end
