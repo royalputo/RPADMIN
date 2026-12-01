@@ -1389,13 +1389,13 @@ body::after {
   inset: -10%;
   perspective: 1000px;
   background-image:
-    radial-gradient(1px 1px at 24% 32%, rgba(255, 255, 255, 0.72) 70%, transparent 100%),
-    radial-gradient(1px 1px at 72% 66%, rgba(255, 255, 255, 0.48) 70%, transparent 100%),
-    linear-gradient(rgba(255, 255, 255, 0.026) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.026) 1px, transparent 1px);
+    radial-gradient(1.5px 1.5px at 24% 32%, rgba(255, 255, 255, 0.88) 70%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 72% 66%, rgba(255, 255, 255, 0.7) 70%, transparent 100%),
+    linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
   background-size: 190px 170px, 270px 230px, 48px 48px, 48px 48px;
   background-position: 0 0, 45px 70px, 0 0, 0 0;
-  opacity: 0.48;
+  opacity: 0.72;
   -webkit-mask-image: radial-gradient(ellipse at center, #000 12%, transparent 82%);
   mask-image: radial-gradient(ellipse at center, #000 12%, transparent 82%);
   animation: landingStarfield 65s linear infinite;
@@ -1403,10 +1403,11 @@ body::after {
 
 .landing::after {
   background:
-    radial-gradient(ellipse at 18% 28%, rgba(239, 35, 60, 0.1), transparent 36%),
-    radial-gradient(ellipse at 82% 72%, rgba(111, 20, 42, 0.12), transparent 38%);
+    radial-gradient(ellipse at 18% 28%, rgba(239, 35, 60, 0.2), transparent 40%),
+    radial-gradient(ellipse at 82% 72%, rgba(111, 20, 42, 0.22), transparent 42%);
   background-size: 150% 150%;
-  animation: landingAurora 24s ease-in-out infinite alternate;
+  filter: blur(18px);
+  animation: landingAurora 14s ease-in-out infinite alternate;
 }
 
 @keyframes landingStarfield {
@@ -1414,8 +1415,31 @@ body::after {
 }
 
 @keyframes landingAurora {
-  from { background-position: 0% 40%; opacity: 0.55; }
-  to { background-position: 100% 60%; opacity: 1; }
+  from { background-position: 0% 40%; opacity: 0.5; transform: translate3d(-1.5%, 0, 0) scale(0.98); }
+  to { background-position: 100% 60%; opacity: 1; transform: translate3d(1.5%, 0, 0) scale(1.04); }
+}
+
+.cursor-aura {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 112, 130, 0.72);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(239, 35, 60, 0.2), rgba(239, 35, 60, 0.04) 58%, transparent 72%);
+  box-shadow: 0 0 22px rgba(239, 35, 60, 0.3), inset 0 0 12px rgba(239, 35, 60, 0.12);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease, width 0.18s ease, height 0.18s ease, border-color 0.18s ease;
+  will-change: transform;
+}
+.cursor-aura.is-visible { opacity: 1; }
+.cursor-aura.is-interactive {
+  width: 48px;
+  height: 48px;
+  border-color: rgba(255, 185, 194, 0.95);
 }
 
 .landing-nav {
